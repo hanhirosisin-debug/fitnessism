@@ -1,0 +1,28 @@
+# Godot 4+ editor/import cache
+.godot/
+
+# Platform/export build output
+/android/
+/build/
+/builds/
+/export/
+/exports/
+*.apk
+*.aab
+*.exe
+*.zip
+*.pck
+
+# Local secrets and machine-specific settings
+.env
+.env.*
+export_credentials.cfg
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+~$*
+Thumbs.db
+desktop.ini
