@@ -138,8 +138,8 @@ var game_npc_active_score := 0.0
 var game_npc_playback_delay := 0.75
 var game_auto_demo_running := false
 var game_auto_demo_delay := 1.0
-var game_auto_demo_speed := 16.0
-var game_auto_fast_enabled := true
+var game_auto_demo_speed := 1.0
+var game_auto_fast_enabled := false
 var game_auto_fast_window_count := 0
 var game_auto_fast_window_ms := 0.0
 var game_auto_last_saved_turn := 0
@@ -270,6 +270,7 @@ func _game_bottom_category_defs() -> Array[Dictionary]:
 
 
 func _build_game_bottom_toolbar(_parent: Control) -> void:
+	return
 	game_hud_layer = CanvasLayer.new()
 	game_hud_layer.name = "GameHudLayer"
 	game_hud_layer.layer = 50
@@ -393,6 +394,7 @@ func _game_set_information_view(mode: String) -> void:
 
 
 func _game_select_bottom_category(category_id: String) -> void:
+	return
 	if category_id == "info":
 		game_info_panel_open = not game_info_panel_open
 		game_bottom_function_open = false
@@ -456,6 +458,7 @@ func _game_add_bottom_action(label: String, callback: Callable, enabled: bool = 
 
 
 func _refresh_game_bottom_toolbar() -> void:
+	return
 	if game_bottom_toolbar_panel == null or game_bottom_action_row == null:
 		return
 	var stage := int(game_state.get("unlocked_stage", 0)) if not game_state.is_empty() else 0
@@ -575,19 +578,19 @@ func _build_objective_overlay(parent: Control) -> void:
 
 
 func _on_auto_demo_speed_changed(value: float) -> void:
-	game_auto_demo_speed = 16.0
+	game_auto_demo_speed = clampf(value, 0.5, 4.0)
 	game_auto_fast_window_count = 0
 	game_auto_fast_window_ms = 0.0
 	_game_update_auto_demo_speed_label()
 
 
 func _on_auto_fast_toggled() -> void:
-	game_auto_fast_enabled = true
-	game_auto_demo_speed = 16.0
+	game_auto_fast_enabled = not game_auto_fast_enabled
+	game_auto_demo_speed = 4.0 if game_auto_fast_enabled else 1.0
 	game_auto_fast_window_count = 0
 	game_auto_fast_window_ms = 0.0
 	if game_auto_fast_btn != null:
-		game_auto_fast_btn.text = "自动最高速"
+		game_auto_fast_btn.text = "自动高速：开" if game_auto_fast_enabled else "自动高速：关"
 	if game_auto_demo_speed_slider != null:
 		game_auto_demo_speed_slider.set_value_no_signal(game_auto_demo_speed)
 	_game_update_auto_demo_speed_label()
@@ -595,11 +598,11 @@ func _on_auto_fast_toggled() -> void:
 
 func _game_update_auto_demo_speed_label() -> void:
 	if game_auto_demo_speed_lbl != null:
-		game_auto_demo_speed_lbl.text = "演示速度：最高速"
+		game_auto_demo_speed_lbl.text = "演示速度：%sx" % FitnessGameRules.format_number(game_auto_demo_speed)
 
 
 func _game_scaled_delay(base_delay: float) -> float:
-	return minf(0.03, base_delay / 16.0)
+	return maxf(0.03, base_delay / maxf(game_auto_demo_speed, 0.5))
 
 
 func _game_auto_record_step_time(elapsed_ms: float) -> void:
@@ -628,7 +631,7 @@ func _game_auto_reset_fast_meter() -> void:
 
 
 func _game_auto_should_yield() -> bool:
-	return not _game_headless() and game_auto_demo_running and game_auto_fast_enabled
+	return not _game_headless() and game_auto_demo_running and game_auto_demo_speed >= 2.0
 
 
 func _build_population_screen() -> void:
@@ -881,6 +884,18 @@ func _build_population_screen() -> void:
 	fitness_box.add_child(game_auto_demo_lbl)
 	game_auto_demo_speed_lbl = _lbl("演示速度：最高速", 14.0, Color(0.78, 0.84, 0.94))
 	fitness_box.add_child(game_auto_demo_speed_lbl)
+	game_auto_demo_speed_slider = HSlider.new()
+	game_auto_demo_speed_slider.min_value = 0.5
+	game_auto_demo_speed_slider.max_value = 4.0
+	game_auto_demo_speed_slider.step = 0.5
+	game_auto_demo_speed_slider.value = game_auto_demo_speed
+	game_auto_demo_speed_slider.custom_minimum_size = Vector2(300.0 * ui_scale, 42.0 * ui_scale)
+	game_auto_demo_speed_slider.value_changed.connect(_on_auto_demo_speed_changed)
+	fitness_box.add_child(game_auto_demo_speed_slider)
+	game_auto_fast_btn = _make_body_toolbar_btn("自动高速：关")
+	game_auto_fast_btn.pressed.connect(_on_auto_fast_toggled)
+	fitness_box.add_child(game_auto_fast_btn)
+	_game_update_auto_demo_speed_label()
 	game_allocation_title = _lbl("生命投入分配（自动归一为100）", 14.0, Color(0.66, 0.72, 0.82))
 	fitness_box.add_child(game_allocation_title)
 	game_intelligence_spin = _make_game_allocation_spin("智力", 25.0, fitness_box)
@@ -1548,11 +1563,9 @@ func _game_run_auto_demo() -> void:
 	if game_auto_demo_running or game_turn_resolving:
 		return
 	game_auto_demo_running = true
-	game_auto_demo_speed = 16.0
-	game_auto_fast_enabled = true
 	_game_auto_reset_fast_meter()
 	game_auto_demo_btn.disabled = true
-	_refresh_game_bottom_toolbar()
+	_game_update_auto_demo_speed_label()
 	seed(20260615)
 	_initialize_population_baseline()
 	if not (await _game_demo_step("步骤1/10：重置家谱，选择初始子代作为主角。")):
@@ -2217,21 +2230,11 @@ func _game_update_objectives(log_completions: bool = true) -> void:
 		game_state["energy"] = _game_player_energy()
 		if log_completions:
 			_game_log_event("新阶段解锁：%s。获得 2 行动点和18资源。" % str(_game_objective_status(next_stage).get("title", "")))
-		match next_stage:
-			1:
-				game_bottom_selected_category = "continuation"
-			2:
-				game_bottom_selected_category = "lineage"
-			3:
-				game_bottom_selected_category = "consciousness"
 		game_info_panel_open = false
-		game_bottom_function_open = true
 		if game_fitness_panel != null:
-			game_fitness_panel.visible = false
+			game_fitness_panel.visible = true
 		if game_info_palette != null:
 			game_info_palette.visible = false
-		_game_update_bottom_toolbar_geometry()
-		_refresh_game_bottom_toolbar()
 	if int(game_state.get("continuation_count", 0)) >= 3 and not bool(game_state.get("victory", false)):
 		game_state["victory"] = true
 		game_state["game_over"] = false
@@ -2417,7 +2420,7 @@ func _refresh_game_ui() -> void:
 	if population_desc_lbl != null:
 		population_desc_lbl.visible = not started
 	if game_fitness_panel != null:
-		game_fitness_panel.visible = game_info_panel_open
+		game_fitness_panel.visible = true
 	var objective_status := _game_objective_status(unlocked_stage)
 	if game_objective_lbl != null:
 		game_objective_lbl.text = str(objective_status.get("title", "选择主角后开始游戏"))
@@ -2444,16 +2447,16 @@ func _refresh_game_ui() -> void:
 	else:
 		game_result_lbl.text = str(objective_status.get("detail", ""))
 	game_crisis_lbl.visible = unlocked_stage >= 2
-	game_reproduce_btn.visible = false
+	game_reproduce_btn.visible = unlocked_stage >= 1
 	game_mate_title.visible = unlocked_stage >= 1
 	game_mate_opt.visible = unlocked_stage >= 1
 	game_reproduction_preview_lbl.visible = unlocked_stage >= 1
-	game_outsider_btn.visible = false
+	game_outsider_btn.visible = unlocked_stage >= 2
 	game_consciousness_lbl.visible = unlocked_stage >= 3
 	game_consciousness_title.visible = unlocked_stage >= 3
-	game_transfer_btn.visible = false
-	game_help_btn.visible = false
-	game_next_turn_btn.visible = false
+	game_transfer_btn.visible = unlocked_stage >= 3
+	game_help_btn.visible = started and not ended
+	game_next_turn_btn.visible = started and not ended
 	game_allocation_title.visible = unlocked_stage >= 1
 	game_intelligence_spin.visible = unlocked_stage >= 1
 	game_survival_spin.visible = unlocked_stage >= 1
