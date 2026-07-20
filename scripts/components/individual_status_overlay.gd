@@ -9,6 +9,9 @@ var alive := true
 var inbreeding := 0.0
 var energy := 0.0
 var action_text := ""
+var show_resource_bar := false
+var show_health_bar := false
+var show_fertility_bar := false
 
 
 func _ready() -> void:
@@ -17,7 +20,19 @@ func _ready() -> void:
 	queue_redraw()
 
 
-func configure(member_health: float, member_fertility: float, member_stage: String, member_risk: String, member_alive: bool, member_inbreeding: float, member_energy: float = 0.0, member_action_text: String = "") -> void:
+func configure(
+	member_health: float,
+	member_fertility: float,
+	member_stage: String,
+	member_risk: String,
+	member_alive: bool,
+	member_inbreeding: float,
+	member_energy: float = 0.0,
+	member_action_text: String = "",
+	member_show_resource_bar: bool = false,
+	member_show_health_bar: bool = false,
+	member_show_fertility_bar: bool = false
+) -> void:
 	health = clampf(member_health, 0.0, 1.0)
 	fertility = clampf(member_fertility, 0.0, 1.0)
 	stage_text = member_stage
@@ -26,6 +41,9 @@ func configure(member_health: float, member_fertility: float, member_stage: Stri
 	inbreeding = maxf(0.0, member_inbreeding)
 	energy = clampf(member_energy / 100.0, 0.0, 1.0)
 	action_text = member_action_text
+	show_resource_bar = member_show_resource_bar
+	show_health_bar = member_show_health_bar
+	show_fertility_bar = member_show_fertility_bar
 	queue_redraw()
 
 
@@ -81,17 +99,22 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if font != null:
 		draw_string(font, Vector2(18.0, 27.0), stage_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 112.0, 20, Color(0.92, 0.94, 0.98))
-		var risk_width := font.get_string_size(risk_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		var badge_rect := Rect2(size.x - risk_width - 22.0, 5.0, risk_width + 14.0, 28.0)
-		draw_style_box(_badge_style(_risk_color()), badge_rect)
-		draw_string(font, Vector2(badge_rect.position.x + 7.0, 27.0), risk_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 		if not action_text.is_empty():
 			var action_rect := Rect2(18.0, 36.0, size.x - 36.0, 28.0)
 			draw_style_box(_badge_style(Color(0.10, 0.58, 0.72, 0.96)), action_rect)
 			draw_string(font, Vector2(25.0, 57.0), action_text, HORIZONTAL_ALIGNMENT_CENTER, action_rect.size.x - 14.0, 18, Color.WHITE)
-	_draw_bar(size.y - 66.0, energy, "资源", 18.0)
-	_draw_bar(size.y - 44.0, health, "健康", 18.0)
-	_draw_bar(size.y - 22.0, fertility, "生育", 18.0)
+	var metrics: Array[Dictionary] = []
+	if show_resource_bar:
+		metrics.append({"value": energy, "label": "资源"})
+	if show_health_bar:
+		metrics.append({"value": health, "label": "健康"})
+	if show_fertility_bar:
+		metrics.append({"value": fertility, "label": "生育"})
+	var bottom := size.y - 18.0
+	for index in range(metrics.size() - 1, -1, -1):
+		var metric := metrics[index] as Dictionary
+		_draw_bar(bottom, float(metric.get("value", 0.0)), str(metric.get("label", "")), 18.0)
+		bottom -= 22.0
 
 
 func _badge_style(color: Color) -> StyleBoxFlat:

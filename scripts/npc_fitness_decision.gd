@@ -132,6 +132,7 @@ static func choose_action(
 		})
 
 	if actor_energy >= TRANSFER_ENERGY_COST and (int(actor.get("age", 0)) >= 42 or actor_death_risk >= 0.045):
+		var origin_inclusive_fitness := _inclusive_fitness(genetic_id, members, relationship_matrix, matrix_getter)
 		for target_key in members.keys():
 			var target_id := str(target_key)
 			if target_id == actor_id:
@@ -146,7 +147,7 @@ static func choose_action(
 				continue
 			var overlap := _relationship_vector_overlap(genetic_id, target_id, members, relationship_matrix, matrix_getter)
 			var identity := direct * 0.70 + overlap * 0.30
-			var recipient_gain := identity * _inclusive_fitness(genetic_id, members, relationship_matrix, matrix_getter)
+			var recipient_gain := identity * origin_inclusive_fitness
 			recipient_gain -= (1.0 - direct) * 0.40
 			var identity_threshold := 0.25 / maxf(0.75, float(gene["risk_tolerance"]))
 			var gain_threshold := 0.30 / maxf(0.75, float(gene["risk_tolerance"]))
