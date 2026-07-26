@@ -1,6 +1,9 @@
 class_name ResearchTreeEditor
 extends Control
 
+signal technology_selected(technology_id: String)
+
+const ResearchUnlockRegistry = preload("res://scripts/research_unlock_registry.gd")
 const CARD_SIZE: Vector2 = Vector2(150.0, 230.0)
 const CARD_HALF: Vector2 = CARD_SIZE * 0.5
 const EDGE_HIT_PAD: float = 42.0
@@ -45,6 +48,7 @@ var drag_start_rect: Rect2 = Rect2()
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
+	custom_minimum_size = Vector2(2300.0, 1800.0)
 	_build_default_technology_tree()
 	_set_all_nodes_visible()
 
@@ -97,7 +101,12 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		hovered_node_id = _node_at(mm.position)
+		var new_hovered_id := _node_at(mm.position)
+		if new_hovered_id != hovered_node_id:
+			hovered_node_id = new_hovered_id
+			if hovered_node_id != "":
+				technology_selected.emit(hovered_node_id)
+			queue_redraw()
 		if linking_from_id != "":
 			link_mouse_pos = mm.position
 			queue_redraw()
@@ -130,6 +139,7 @@ func _begin_node_drag(pos: Vector2) -> void:
 	var node_id: String = _node_at(pos)
 	if node_id == "":
 		return
+	technology_selected.emit(node_id)
 	var rect: Rect2 = _node_rect(node_id)
 	dragging_node_id = node_id
 	drag_offset = pos - rect.position
@@ -331,8 +341,13 @@ func _draw_nodes() -> void:
 		_draw_view_badges(node_id, rect)
 		_draw_capsule_card(rect, fill, border, 4.0)
 		_draw_capsule_seam(rect, Color(0.80, 0.86, 1.0, 0.80), 3.0)
-		var title_rect: Rect2 = Rect2(rect.position + Vector2(10.0, 72.0), Vector2(rect.size.x - 20.0, 86.0))
-		draw_multiline_string(font, title_rect.position + Vector2(0.0, 34.0), String(node.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, title_rect.size.x, 26, 2, Color(0.94, 0.96, 1.0))
+		var effect_text := ResearchUnlockRegistry.effect_description(node_id)
+		var cost_text := "资源 %s" % _format_cost(ResearchUnlockRegistry.research_cost(node_id))
+		if not effect_text.is_empty():
+			draw_multiline_string(font, rect.position + Vector2(10.0, 58.0), effect_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20.0, 15, 2, Color(0.74, 0.84, 0.98, 0.94))
+		draw_string(font, rect.position + Vector2(8.0, 122.0), cost_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 16.0, 18, Color(1.0, 0.86, 0.46, 0.96))
+		var title_rect: Rect2 = Rect2(rect.position + Vector2(10.0, 154.0), Vector2(rect.size.x - 20.0, 56.0))
+		draw_multiline_string(font, title_rect.position + Vector2(0.0, 30.0), String(node.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, title_rect.size.x, 26, 2, Color(0.94, 0.96, 1.0))
 		var right_count: int = _outgoing_count(node_id)
 		var left_count: int = _incoming_count(node_id)
 		for i in range(maxi(1, right_count)):
@@ -341,6 +356,12 @@ func _draw_nodes() -> void:
 		for i in range(maxi(1, left_count)):
 			var p: Vector2 = _side_port(rect, i, maxi(1, left_count), false)
 			draw_circle(p, 6.5, Color(0.95, 0.96, 1.0, 0.95))
+
+
+func _format_cost(value: float) -> String:
+	if absf(value - roundf(value)) < 0.01:
+		return "%d" % roundi(value)
+	return "%.1f" % value
 
 
 func _draw_view_badges(node_id: String, rect: Rect2) -> void:
@@ -494,37 +515,34 @@ func _build_default_technology_tree() -> void:
 
 func _default_technology_node_specs() -> Array[Dictionary]:
 	return [
-		{"id": "tech_bloodline_mapping", "name": "血缘测绘", "lane": "生育", "x": 55.0},
-		{"id": "tech_pairing_calculation", "name": "配对计算", "lane": "生育", "x": 165.0},
-		{"id": "tech_embryo_craft", "name": "胚胎工艺", "lane": "生育", "x": 425.0},
-		{"id": "tech_gamete_engineering", "name": "配子工程", "lane": "生育", "x": 545.0, "dy": -145.0},
-		{"id": "tech_external_gestation", "name": "妊娠外置", "lane": "生育", "x": 545.0, "dy": 145.0},
-		{"id": "tech_genetic_direction_control", "name": "遗传方向控制", "lane": "生育", "x": 660.0, "dy": -145.0},
-		{"id": "tech_parental_recombination", "name": "亲本重组", "lane": "生育", "x": 660.0, "dy": 145.0},
-		{"id": "tech_genetic_diffusion", "name": "遗传扩散", "lane": "生育", "x": 780.0},
-		{"id": "tech_lineage_maintenance", "name": "谱系维护", "lane": "生育", "x": 1140.0},
+		{"id": "tech_bloodline_mapping", "name": "血缘测绘", "lane": "生育", "x": 70.0},
+		{"id": "tech_pairing_calculation", "name": "配对计算", "lane": "生育", "x": 300.0},
+		{"id": "tech_embryo_craft", "name": "胚胎工艺", "lane": "生育", "x": 720.0},
+		{"id": "tech_gamete_engineering", "name": "配子工程", "lane": "生育", "x": 980.0, "dy": -145.0},
+		{"id": "tech_external_gestation", "name": "妊娠外置", "lane": "生育", "x": 980.0, "dy": 145.0},
+		{"id": "tech_genetic_direction_control", "name": "遗传方向控制", "lane": "生育", "x": 1240.0, "dy": -145.0},
+		{"id": "tech_parental_recombination", "name": "亲本重组", "lane": "生育", "x": 1240.0, "dy": 145.0},
+		{"id": "tech_genetic_diffusion", "name": "遗传扩散", "lane": "生育", "x": 1520.0},
+		{"id": "tech_lineage_maintenance", "name": "谱系维护", "lane": "生育", "x": 1840.0},
 
-		{"id": "tech_body_maintenance", "name": "身体维持", "lane": "生长", "x": 55.0},
-		{"id": "tech_metabolic_scheduling", "name": "代谢调度", "lane": "生长", "x": 180.0, "dy": -180.0},
-		{"id": "tech_tissue_repair", "name": "组织修复", "lane": "生长", "x": 180.0},
-		{"id": "tech_developmental_shaping", "name": "发育塑形", "lane": "生长", "x": 380.0, "dy": 180.0},
-		{"id": "tech_resource_internalization", "name": "资源内化", "lane": "生长", "x": 300.0, "dy": -180.0},
-		{"id": "tech_aging_control", "name": "衰老控制", "lane": "生长", "x": 340.0},
-		{"id": "tech_environmental_adaptation", "name": "环境适应", "lane": "生长", "x": 440.0, "dy": -180.0},
-		{"id": "tech_body_part_engineering", "name": "身体部件工程", "lane": "生长", "x": 620.0},
-		{"id": "tech_carrier_engineering", "name": "载体工程", "lane": "生长", "x": 760.0},
+		{"id": "tech_body_maintenance", "name": "身体维持", "lane": "生长", "x": 70.0},
+		{"id": "tech_metabolic_scheduling", "name": "代谢调度", "lane": "生长", "x": 300.0, "dy": -180.0},
+		{"id": "tech_tissue_repair", "name": "组织修复", "lane": "生长", "x": 300.0},
+		{"id": "tech_developmental_shaping", "name": "发育塑形", "lane": "生长", "x": 620.0, "dy": 180.0},
+		{"id": "tech_resource_internalization", "name": "资源内化", "lane": "生长", "x": 860.0, "dy": -180.0},
+		{"id": "tech_aging_control", "name": "衰老控制", "lane": "生长", "x": 860.0},
+		{"id": "tech_environmental_adaptation", "name": "环境适应", "lane": "生长", "x": 1160.0, "dy": -180.0},
+		{"id": "tech_body_part_engineering", "name": "身体部件工程", "lane": "生长", "x": 1460.0},
+		{"id": "tech_carrier_engineering", "name": "载体工程", "lane": "生长", "x": 1760.0},
 
-		{"id": "tech_neural_interface", "name": "神经接口", "lane": "意识", "x": 270.0, "dy": -145.0},
-		{"id": "tech_personality_computation", "name": "人格计算", "lane": "意识", "x": 55.0, "dy": 145.0},
-		{"id": "tech_self_inscription", "name": "自我刻录", "lane": "意识", "x": 560.0},
-		{"id": "tech_consciousness_copy", "name": "意识复制", "lane": "意识", "x": 820.0, "dy": -145.0},
-		{"id": "tech_consciousness_migration", "name": "意识迁移", "lane": "意识", "x": 820.0, "dy": 145.0},
-		{"id": "tech_consciousness_negotiation", "name": "意识协商", "lane": "意识", "x": 1010.0},
-		{"id": "tech_group_mind", "name": "群体心智", "lane": "意识", "x": 1140.0},
+		{"id": "tech_neural_interface", "name": "神经接口", "lane": "意识", "x": 300.0, "dy": -145.0},
+		{"id": "tech_personality_computation", "name": "人格计算", "lane": "意识", "x": 70.0, "dy": 145.0},
+		{"id": "tech_self_inscription", "name": "自我刻录", "lane": "意识", "x": 760.0},
+		{"id": "tech_consciousness_copy", "name": "意识复制", "lane": "意识", "x": 1060.0, "dy": -145.0},
+		{"id": "tech_consciousness_migration", "name": "意识迁移", "lane": "意识", "x": 1060.0, "dy": 145.0},
+		{"id": "tech_consciousness_negotiation", "name": "意识协商", "lane": "意识", "x": 1360.0},
+		{"id": "tech_group_mind", "name": "群体心智", "lane": "意识", "x": 1640.0},
 	]
-
-
-func _default_technology_edge_specs() -> Array[Array]:
 
 
 func _default_technology_edge_specs() -> Array[Array]:

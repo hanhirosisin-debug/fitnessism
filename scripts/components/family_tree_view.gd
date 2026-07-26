@@ -6,6 +6,7 @@ var centers: Dictionary = {}
 var families: Array = []
 var anchors: Dictionary = {}
 var edge_meta: Dictionary = {}
+var gene_contributions: Array = []
 var editor_dot_points: Array = []
 var editor_highlight := false
 var editor_preview_active := false
@@ -19,12 +20,13 @@ var evolution_segments: Array = []
 var evolution_dots: Array = []
 var evolution_active := false
 
-func set_graph(graph_links: Array, graph_centers: Dictionary, graph_families: Array = [], graph_anchors: Dictionary = {}, graph_edge_meta: Dictionary = {}) -> void:
+func set_graph(graph_links: Array, graph_centers: Dictionary, graph_families: Array = [], graph_anchors: Dictionary = {}, graph_edge_meta: Dictionary = {}, graph_gene_contributions: Array = []) -> void:
 	links = graph_links.duplicate(true)
 	centers = graph_centers.duplicate(true)
 	families = graph_families.duplicate(true)
 	anchors = graph_anchors.duplicate(true)
 	edge_meta = graph_edge_meta.duplicate(true)
+	gene_contributions = graph_gene_contributions.duplicate(true)
 	queue_redraw()
 
 func set_editor_overlay(
@@ -126,6 +128,89 @@ func _draw_branch_length_label(from_id: String, to_id: String, at_pos: Vector2) 
 	var text_w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string(font, at_pos + Vector2(-text_w * 0.5, -6.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.58, 0.76, 0.98, 0.98))
 
+func _draw_arrow_line(start: Vector2, end: Vector2, col: Color, width: float) -> void:
+	draw_line(start, end, col, width, true)
+	var dir := (end - start).normalized()
+	if dir.length() < 0.001:
+		return
+	var normal := Vector2(-dir.y, dir.x)
+	var arrow_len := 18.0
+	var arrow_w := 9.0
+	draw_colored_polygon(PackedVector2Array([
+		end,
+		end - dir * arrow_len + normal * arrow_w,
+		end - dir * arrow_len - normal * arrow_w,
+	]), col)
+
+func _draw_rotated_label(text: String, center: Vector2, angle: float, color: Color) -> void:
+	var font := get_theme_default_font()
+	if font == null or text.strip_edges().is_empty():
+		return
+	var font_size := maxi(24, get_theme_default_font_size() + 6)
+	var label_angle := angle
+	if label_angle > PI * 0.5 or label_angle < -PI * 0.5:
+		label_angle += PI
+	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	draw_set_transform(center, label_angle, Vector2.ONE)
+	draw_string(font, Vector2(-text_size.x * 0.5, -8.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _format_share_text(raw_value: Variant) -> String:
+	var share := float(raw_value)
+	if share <= 1.0:
+		share *= 100.0
+	if absf(share - roundf(share)) < 0.05:
+		return "%d%%" % roundi(share)
+	return "%.1f%%" % share
+
+func _draw_gene_contributions() -> void:
+	if gene_contributions.is_empty():
+		return
+	var grouped: Dictionary = {}
+	for item in gene_contributions:
+		var contribution := item as Dictionary
+		var from_id := str(contribution.get("from", ""))
+		var to_id := str(contribution.get("to", ""))
+		if from_id.is_empty() or to_id.is_empty() or not centers.has(from_id) or not centers.has(to_id):
+			continue
+		if not grouped.has(to_id):
+			grouped[to_id] = []
+		var arr := grouped[to_id] as Array
+		arr.append(contribution)
+		grouped[to_id] = arr
+	for child_key in grouped.keys():
+		var child_id := str(child_key)
+		var arr := grouped[child_id] as Array
+		arr.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ac := _anchor(str(a.get("from", "")), "center", centers[str(a.get("from", ""))] as Vector2)
+			var bc := _anchor(str(b.get("from", "")), "center", centers[str(b.get("from", ""))] as Vector2)
+			return ac.x < bc.x
+		)
+		var count := arr.size()
+		var child_center := _anchor(child_id, "center", centers[child_id] as Vector2)
+		var child_top := _anchor(child_id, "top", child_center)
+		var child_left := _anchor(child_id, "left", child_center)
+		var child_right := _anchor(child_id, "right", child_center)
+		var target_span := maxf(70.0, absf(child_right.x - child_left.x) - 28.0)
+		for i in range(count):
+			var contribution := arr[i] as Dictionary
+			var parent_id := str(contribution.get("from", ""))
+			var parent_center := _anchor(parent_id, "center", centers[parent_id] as Vector2)
+			var start := _anchor(parent_id, "bottom", parent_center)
+			if absf(parent_center.y - child_center.y) < 70.0:
+				start = _anchor(parent_id, "right" if parent_center.x <= child_center.x else "left", parent_center)
+			var t := 0.5 if count <= 1 else float(i) / float(count - 1)
+			var target := child_top + Vector2((t - 0.5) * target_span, 0.0)
+			var col := Color(1.0, 0.78, 0.30, 0.98)
+			_draw_arrow_line(start, target, col, 3.0)
+			var dir := (target - start).normalized()
+			var normal := Vector2(-dir.y, dir.x)
+			var label_text := str(contribution.get("label", ""))
+			if label_text.is_empty():
+				label_text = _format_share_text(contribution.get("share", 0.0))
+			var label_pos := start.lerp(target, 0.56) + normal * 13.0
+			_draw_rotated_label(label_text, label_pos, (target - start).angle(), Color(1.0, 0.88, 0.50, 1.0))
+
 func _draw() -> void:
 	var line_col := Color(0.72, 0.78, 0.88, 0.9)
 	if evolution_active:
@@ -204,6 +289,7 @@ func _draw() -> void:
 			var right_pt := _anchor(id, "right", centers[id] as Vector2)
 			draw_circle(left_pt, 8.0, Color(0.96, 0.97, 1.0, 0.98))
 			draw_circle(right_pt, 8.0, Color(0.96, 0.97, 1.0, 0.98))
+		_draw_gene_contributions()
 		_draw_editor_overlay()
 		return
 	if not links.is_empty():
@@ -268,6 +354,7 @@ func _draw() -> void:
 				var pl := _snap_px(c_left)
 				draw_line(Vector2(ph.x - seam_pad, ph.y), pl, line_col, 2.0, false)
 				_draw_branch_length_label(parent_id, cid, Vector2((ph.x + pl.x) * 0.5, pl.y))
+		_draw_gene_contributions()
 		_draw_editor_overlay()
 		return
 	for item in links:
@@ -286,4 +373,5 @@ func _draw() -> void:
 		draw_line(p1, p2, line_col, 2.0, true)
 		draw_line(p2, p3, line_col, 2.0, true)
 		draw_line(p3, p4, line_col, 2.0, true)
+	_draw_gene_contributions()
 	_draw_editor_overlay()

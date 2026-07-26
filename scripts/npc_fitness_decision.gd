@@ -229,7 +229,10 @@ static func _low_inbreeding_mate_count(actor_id: String, members: Dictionary, ma
 
 
 static func _inclusive_fitness(actor_id: String, members: Dictionary, matrix: Dictionary, getter: Callable) -> float:
-	var total := 1.0
+	if actor_id.is_empty() or not members.has(actor_id):
+		return 0.0
+	var actor := members[actor_id] as Dictionary
+	var total := 1.0 if bool(actor.get("alive", true)) else 0.0
 	for target_key in members.keys():
 		var target_id := str(target_key)
 		if target_id == actor_id:

@@ -39,7 +39,7 @@ func configure(
 	risk_text = member_risk
 	alive = member_alive
 	inbreeding = maxf(0.0, member_inbreeding)
-	energy = clampf(member_energy / 100.0, 0.0, 1.0)
+	energy = maxf(0.0, member_energy)
 	action_text = member_action_text
 	show_resource_bar = member_show_resource_bar
 	show_health_bar = member_show_health_bar
@@ -91,6 +91,22 @@ func _draw_bar(y: float, value: float, label_text: String, height: float = 20.0)
 		draw_string(font, Vector2(left + 8.0, y + height - 4.0), value_text, HORIZONTAL_ALIGNMENT_LEFT, bar_rect.size.x - 16.0, 16, Color.WHITE)
 
 
+func _format_resource_value(value: float) -> String:
+	if absf(value - roundf(value)) < 0.05:
+		return "%d" % roundi(value)
+	return "%.1f" % value
+
+
+func _draw_resource_number(y: float, value: float, height: float = 20.0) -> void:
+	var font := get_theme_default_font()
+	if font == null:
+		return
+	var left := 14.0
+	var right := size.x - 14.0
+	var text := "资源 %s" % _format_resource_value(value)
+	draw_string(font, Vector2(left + 8.0, y + height - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, right - left - 16.0, 16, Color(1.0, 0.88, 0.48))
+
+
 func _draw() -> void:
 	draw_rect(Rect2(3.0, 6.0, 7.0, maxf(1.0, size.y - 12.0)), _inbreeding_color(), true)
 	if not alive:
@@ -104,8 +120,6 @@ func _draw() -> void:
 			draw_style_box(_badge_style(Color(0.10, 0.58, 0.72, 0.96)), action_rect)
 			draw_string(font, Vector2(25.0, 57.0), action_text, HORIZONTAL_ALIGNMENT_CENTER, action_rect.size.x - 14.0, 18, Color.WHITE)
 	var metrics: Array[Dictionary] = []
-	if show_resource_bar:
-		metrics.append({"value": energy, "label": "资源"})
 	if show_health_bar:
 		metrics.append({"value": health, "label": "健康"})
 	if show_fertility_bar:
@@ -115,6 +129,8 @@ func _draw() -> void:
 		var metric := metrics[index] as Dictionary
 		_draw_bar(bottom, float(metric.get("value", 0.0)), str(metric.get("label", "")), 18.0)
 		bottom -= 22.0
+	if show_resource_bar:
+		_draw_resource_number(bottom, energy, 18.0)
 
 
 func _badge_style(color: Color) -> StyleBoxFlat:

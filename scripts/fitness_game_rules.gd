@@ -281,8 +281,9 @@ static func baseline_yearly_mortality(age: int) -> float:
 		return lerpf(0.00025, 0.00075, float(years - 15) / 9.0)
 	if years <= 34:
 		return lerpf(0.0008, 0.00135, float(years - 25) / 9.0)
-	# Adult mortality follows a Gompertz-style curve, roughly doubling every 8 years.
-	return clampf(0.00045 + 0.00105 * pow(2.0, float(years - 35) / 8.0), 0.0, 0.98)
+	# Adult mortality follows a Gompertz-style curve: after adulthood the hazard
+	# rises roughly exponentially instead of staying near-flat.
+	return clampf(0.00045 + 0.00135 * pow(2.0, float(years - 35) / 7.8), 0.0, 0.98)
 
 
 static func yearly_death_probability(info: Dictionary, inbreeding: float, survival_allocation: float) -> float:
