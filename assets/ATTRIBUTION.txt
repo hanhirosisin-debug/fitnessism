@@ -1,0 +1,17 @@
+Fitnessism desk art
+
+Generated illustrations (AI-assisted, project-owned):
+- assets/desk/desk_surface.jpg — wood + felt tabletop play surface
+- assets/cards/body.png — body / self
+- assets/cards/daylight.png — funds
+- assets/cards/job.png — menial work
+- assets/cards/kin.png — relative
+- assets/cards/mate.png — mate / outsider candidate
+- assets/cards/child.png — offspring
+- assets/cards/research.png — technology card
+
+Procedural slot icons (tools/gen_slot_icons.py):
+- assets/slots/work.png, survival.png, growth.png
+- assets/slots/give.png, reproduce.png, research.png, outsider.png
+
+Optional legacy SVGs may also exist under assets/cards and assets/slots.

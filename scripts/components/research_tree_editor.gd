@@ -20,15 +20,27 @@ const LANE_COLOR: Dictionary = {
 	"意识": Color(0.62, 0.72, 1.0, 1.0),
 }
 const VIEW_BINDINGS: Dictionary = {
-	"tech_bloodline_mapping": ["亲1", "遗1", "近1"],
-	"tech_pairing_calculation": ["亲2"],
-	"tech_gamete_engineering": ["近3"],
-	"tech_genetic_direction_control": ["遗2", "近2"],
-	"tech_genetic_diffusion": ["亲3", "遗3"],
-	"tech_self_inscription": ["意识1"],
-	"tech_consciousness_negotiation": ["意识2"],
-	"tech_group_mind": ["意识3"],
+	# 徽章必须与 ResearchUnlockRegistry.VIEW_UNLOCKS 一一对应
+	"tech_body_maintenance": ["健康"],
+	"tech_developmental_shaping": ["生育"],
+	"tech_resource_internalization": ["资源"],
+	"tech_bloodline_mapping": ["亲缘", "近交"],
+	"tech_pairing_calculation": ["指定亲缘"],
+	"tech_genetic_diffusion": ["适合"],
+	"tech_genetic_direction_control": ["策略"],
+	"tech_self_inscription": ["我的意识"],
+	"tech_consciousness_negotiation": ["意识势力"],
 }
+
+## 左早右晚：前期 / 中期 / 后期 三列，避免前后期糊在一起
+const ERA_EARLY_X := 120.0
+const ERA_MID_X := 820.0
+const ERA_LATE_X := 1520.0
+const ERA_LABELS: Array[Dictionary] = [
+	{"title": "前期", "x": 80.0},
+	{"title": "中期", "x": 780.0},
+	{"title": "后期", "x": 1480.0},
+]
 
 var nodes: Array[Dictionary] = []
 var edges: Array[Dictionary] = []
@@ -48,7 +60,7 @@ var drag_start_rect: Rect2 = Rect2()
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
-	custom_minimum_size = Vector2(2300.0, 1800.0)
+	custom_minimum_size = Vector2(2600.0, 1900.0)
 	_build_default_technology_tree()
 	_set_all_nodes_visible()
 
@@ -302,6 +314,12 @@ func _draw_lanes() -> void:
 		var y: float = float(LANE_Y.get(lane, 0.0))
 		var color: Color = LANE_COLOR.get(lane, Color(0.72, 0.82, 1.0, 1.0)) as Color
 		draw_string(font, Vector2(34.0, y - 26.0), lane, HORIZONTAL_ALIGNMENT_LEFT, 120.0, 28, color)
+	# 前/中/后期竖向分区，箭头方向仍是左→右。
+	for era: Dictionary in ERA_LABELS:
+		var x := float(era.get("x", 0.0))
+		var title := str(era.get("title", ""))
+		draw_line(Vector2(x - 40.0, 40.0), Vector2(x - 40.0, size.y - 40.0), Color(0.35, 0.42, 0.55, 0.35), 2.0)
+		draw_string(font, Vector2(x, 70.0), title, HORIZONTAL_ALIGNMENT_LEFT, 160.0, 32, Color(0.78, 0.84, 0.94, 0.85))
 
 
 func _draw_edges() -> void:
@@ -514,71 +532,44 @@ func _build_default_technology_tree() -> void:
 
 
 func _default_technology_node_specs() -> Array[Dictionary]:
+	## x：前期≈120–420，中期≈720–1120，后期≈1400–1900。箭头边表不变。
 	return [
-		{"id": "tech_bloodline_mapping", "name": "血缘测绘", "lane": "生育", "x": 70.0},
-		{"id": "tech_pairing_calculation", "name": "配对计算", "lane": "生育", "x": 300.0},
-		{"id": "tech_embryo_craft", "name": "胚胎工艺", "lane": "生育", "x": 720.0},
-		{"id": "tech_gamete_engineering", "name": "配子工程", "lane": "生育", "x": 980.0, "dy": -145.0},
-		{"id": "tech_external_gestation", "name": "妊娠外置", "lane": "生育", "x": 980.0, "dy": 145.0},
-		{"id": "tech_genetic_direction_control", "name": "遗传方向控制", "lane": "生育", "x": 1240.0, "dy": -145.0},
-		{"id": "tech_parental_recombination", "name": "亲本重组", "lane": "生育", "x": 1240.0, "dy": 145.0},
-		{"id": "tech_genetic_diffusion", "name": "遗传扩散", "lane": "生育", "x": 1520.0},
-		{"id": "tech_lineage_maintenance", "name": "谱系维护", "lane": "生育", "x": 1840.0},
+		# —— 生育道 ——
+		{"id": "tech_bloodline_mapping", "name": "血缘测绘", "lane": "生育", "x": ERA_EARLY_X},
+		{"id": "tech_pairing_calculation", "name": "配对计算", "lane": "生育", "x": ERA_EARLY_X + 280.0},
+		{"id": "tech_embryo_craft", "name": "胚胎工艺", "lane": "生育", "x": ERA_MID_X},
+		{"id": "tech_gamete_engineering", "name": "配子工程", "lane": "生育", "x": ERA_MID_X + 280.0, "dy": -150.0},
+		{"id": "tech_external_gestation", "name": "妊娠外置", "lane": "生育", "x": ERA_MID_X + 280.0, "dy": 150.0},
+		{"id": "tech_genetic_direction_control", "name": "遗传方向控制", "lane": "生育", "x": ERA_LATE_X, "dy": -150.0},
+		{"id": "tech_parental_recombination", "name": "亲本重组", "lane": "生育", "x": ERA_LATE_X, "dy": 150.0},
+		{"id": "tech_genetic_diffusion", "name": "遗传扩散", "lane": "生育", "x": ERA_LATE_X + 280.0},
+		{"id": "tech_lineage_maintenance", "name": "谱系维护", "lane": "生育", "x": ERA_LATE_X + 560.0},
 
-		{"id": "tech_body_maintenance", "name": "身体维持", "lane": "生长", "x": 70.0},
-		{"id": "tech_metabolic_scheduling", "name": "代谢调度", "lane": "生长", "x": 300.0, "dy": -180.0},
-		{"id": "tech_tissue_repair", "name": "组织修复", "lane": "生长", "x": 300.0},
-		{"id": "tech_developmental_shaping", "name": "发育塑形", "lane": "生长", "x": 620.0, "dy": 180.0},
-		{"id": "tech_resource_internalization", "name": "资源内化", "lane": "生长", "x": 860.0, "dy": -180.0},
-		{"id": "tech_aging_control", "name": "衰老控制", "lane": "生长", "x": 860.0},
-		{"id": "tech_environmental_adaptation", "name": "环境适应", "lane": "生长", "x": 1160.0, "dy": -180.0},
-		{"id": "tech_body_part_engineering", "name": "身体部件工程", "lane": "生长", "x": 1460.0},
-		{"id": "tech_carrier_engineering", "name": "载体工程", "lane": "生长", "x": 1760.0},
+		# —— 生长道 ——
+		{"id": "tech_body_maintenance", "name": "身体维持", "lane": "生长", "x": ERA_EARLY_X},
+		{"id": "tech_metabolic_scheduling", "name": "代谢调度", "lane": "生长", "x": ERA_EARLY_X + 280.0, "dy": -180.0},
+		{"id": "tech_tissue_repair", "name": "组织修复", "lane": "生长", "x": ERA_EARLY_X + 280.0},
+		{"id": "tech_developmental_shaping", "name": "发育塑形", "lane": "生长", "x": ERA_EARLY_X + 560.0, "dy": 180.0},
+		{"id": "tech_resource_internalization", "name": "资源内化", "lane": "生长", "x": ERA_MID_X + 40.0, "dy": -180.0},
+		{"id": "tech_aging_control", "name": "衰老控制", "lane": "生长", "x": ERA_MID_X + 40.0},
+		{"id": "tech_environmental_adaptation", "name": "环境适应", "lane": "生长", "x": ERA_MID_X + 320.0, "dy": -180.0},
+		{"id": "tech_body_part_engineering", "name": "身体部件工程", "lane": "生长", "x": ERA_LATE_X + 40.0},
+		{"id": "tech_carrier_engineering", "name": "载体工程", "lane": "生长", "x": ERA_LATE_X + 320.0},
 
-		{"id": "tech_neural_interface", "name": "神经接口", "lane": "意识", "x": 300.0, "dy": -145.0},
-		{"id": "tech_personality_computation", "name": "人格计算", "lane": "意识", "x": 70.0, "dy": 145.0},
-		{"id": "tech_self_inscription", "name": "自我刻录", "lane": "意识", "x": 760.0},
-		{"id": "tech_consciousness_copy", "name": "意识复制", "lane": "意识", "x": 1060.0, "dy": -145.0},
-		{"id": "tech_consciousness_migration", "name": "意识迁移", "lane": "意识", "x": 1060.0, "dy": 145.0},
-		{"id": "tech_consciousness_negotiation", "name": "意识协商", "lane": "意识", "x": 1360.0},
-		{"id": "tech_group_mind", "name": "群体心智", "lane": "意识", "x": 1640.0},
+		# —— 意识道 ——
+		{"id": "tech_personality_computation", "name": "人格计算", "lane": "意识", "x": ERA_EARLY_X, "dy": 150.0},
+		{"id": "tech_neural_interface", "name": "神经接口", "lane": "意识", "x": ERA_EARLY_X + 280.0, "dy": -150.0},
+		{"id": "tech_self_inscription", "name": "自我刻录", "lane": "意识", "x": ERA_MID_X},
+		{"id": "tech_consciousness_copy", "name": "意识复制", "lane": "意识", "x": ERA_MID_X + 300.0, "dy": -150.0},
+		{"id": "tech_consciousness_migration", "name": "意识迁移", "lane": "意识", "x": ERA_MID_X + 300.0, "dy": 150.0},
+		{"id": "tech_consciousness_negotiation", "name": "意识协商", "lane": "意识", "x": ERA_LATE_X + 40.0},
+		{"id": "tech_group_mind", "name": "群体心智", "lane": "意识", "x": ERA_LATE_X + 340.0},
 	]
 
 
 func _default_technology_edge_specs() -> Array[Array]:
-	return [
-		["tech_bloodline_mapping", "tech_pairing_calculation"],
-		["tech_pairing_calculation", "tech_embryo_craft"],
-		["tech_embryo_craft", "tech_gamete_engineering"],
-		["tech_embryo_craft", "tech_external_gestation"],
-		["tech_gamete_engineering", "tech_genetic_direction_control"],
-		["tech_gamete_engineering", "tech_parental_recombination"],
-		["tech_genetic_direction_control", "tech_genetic_diffusion"],
-		["tech_parental_recombination", "tech_genetic_diffusion"],
-		["tech_genetic_diffusion", "tech_lineage_maintenance"],
-
-		["tech_body_maintenance", "tech_metabolic_scheduling"],
-		["tech_body_maintenance", "tech_tissue_repair"],
-		["tech_body_maintenance", "tech_developmental_shaping"],
-		["tech_metabolic_scheduling", "tech_resource_internalization"],
-		["tech_metabolic_scheduling", "tech_environmental_adaptation"],
-		["tech_developmental_shaping", "tech_environmental_adaptation"],
-		["tech_tissue_repair", "tech_aging_control"],
-		["tech_aging_control", "tech_body_part_engineering"],
-		["tech_body_part_engineering", "tech_carrier_engineering"],
-
-		["tech_neural_interface", "tech_self_inscription"],
-		["tech_personality_computation", "tech_self_inscription"],
-		["tech_self_inscription", "tech_consciousness_copy"],
-		["tech_self_inscription", "tech_consciousness_migration"],
-		["tech_consciousness_copy", "tech_consciousness_negotiation"],
-		["tech_consciousness_migration", "tech_consciousness_negotiation"],
-		["tech_consciousness_negotiation", "tech_group_mind"],
-
-		["tech_personality_computation", "tech_pairing_calculation"],
-		["tech_environmental_adaptation", "tech_embryo_craft"],
-		["tech_tissue_repair", "tech_neural_interface"],
-		["tech_external_gestation", "tech_body_part_engineering"],
-		["tech_carrier_engineering", "tech_consciousness_migration"],
-		["tech_group_mind", "tech_lineage_maintenance"],
-	]
+	## 与 ResearchUnlockRegistry.TECHNOLOGY_EDGES 保持同构。
+	var result: Array[Array] = []
+	for pair in ResearchUnlockRegistry.TECHNOLOGY_EDGES:
+		result.append([str(pair[0]), str(pair[1])])
+	return result

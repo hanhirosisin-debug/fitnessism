@@ -1,7 +1,7 @@
 class_name FitnessGameRules
 extends RefCounted
 
-const DEFAULT_MAX_TURNS := 12
+const DEFAULT_MAX_TURNS := 90
 const DEFAULT_ACTION_POINTS := 5
 const MAX_CARRIED_ACTION_POINTS := 2
 const YEARS_PER_TURN := 5
@@ -11,6 +11,7 @@ const MIN_PARENT_AGE_GAP := 16
 const RESOURCE_CARRYING_INDIVIDUALS := 50
 const RESOURCE_FULL_RECOVERY_INCOME := 100.0
 const RESOURCE_SURVIVAL_INCOME := 14.0
+const MAX_CAMPAIGN_STAGE := 7
 const STRATEGY_MIN := 0.45
 const STRATEGY_MAX := 1.65
 const STRATEGY_KEYS := [
@@ -41,6 +42,11 @@ static func default_state() -> Dictionary:
 		"victory": false,
 		"objective_stage": 0,
 		"unlocked_stage": 0,
+		"stage_entered_turn": 1,
+		"growth_actions": 0,
+		"viewed_fitness": false,
+		"viewed_inbreeding": false,
+		"campaign_from_opening": false,
 		"npc_acted_turn": 0,
 		"consciousness_origin_id": "",
 		"transfer_count": 0,
@@ -64,13 +70,29 @@ static func normalize_state(raw: Dictionary) -> Dictionary:
 	for key in state.keys():
 		if raw.has(key):
 			state[key] = raw[key]
+	# 保留开局桌面专用账本（不在 default_state 里，避免被抹掉）。
+	if raw.has("opening_desk_funds"):
+		state["opening_desk_funds"] = raw["opening_desk_funds"]
+	if raw.has("opening_chapter"):
+		state["opening_chapter"] = raw["opening_chapter"]
+	if raw.has("opening_funds_seeded"):
+		state["opening_funds_seeded"] = raw["opening_funds_seeded"]
+	if raw.has("curriculum"):
+		state["curriculum"] = raw["curriculum"]
+	# 开局桌面操作结果文案（招募/生殖成败原因），不可被 normalize 抹掉。
+	if raw.has("desk_result"):
+		state["desk_result"] = str(raw.get("desk_result", ""))
+	if raw.has("last_recruited_id"):
+		state["last_recruited_id"] = str(raw.get("last_recruited_id", ""))
 	state["turn"] = maxi(1, int(state["turn"]))
 	state["max_turns"] = maxi(1, int(state["max_turns"]))
 	state["action_points"] = maxi(0, int(state["action_points"]))
-	state["objective_stage"] = clampi(int(state["objective_stage"]), 0, 5)
+	state["objective_stage"] = clampi(int(state["objective_stage"]), 0, MAX_CAMPAIGN_STAGE)
 	if not raw.has("unlocked_stage"):
-		state["unlocked_stage"] = mini(3, int(state["objective_stage"]))
-	state["unlocked_stage"] = clampi(int(state["unlocked_stage"]), 0, 3)
+		state["unlocked_stage"] = mini(MAX_CAMPAIGN_STAGE, int(state["objective_stage"]))
+	state["unlocked_stage"] = clampi(int(state["unlocked_stage"]), 0, MAX_CAMPAIGN_STAGE)
+	state["stage_entered_turn"] = maxi(1, int(state.get("stage_entered_turn", state["turn"])))
+	state["growth_actions"] = maxi(0, int(state.get("growth_actions", 0)))
 	state["npc_acted_turn"] = maxi(0, int(state["npc_acted_turn"]))
 	state["transfer_count"] = maxi(0, int(state["transfer_count"]))
 	state["copy_count"] = maxi(0, int(state["copy_count"]))

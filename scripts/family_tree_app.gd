@@ -6,11 +6,15 @@ extends Control
 const FamilyTreeView = preload("res://scripts/components/family_tree_view.gd")
 const ResearchTreeEditor = preload("res://scripts/components/research_tree_editor.gd")
 const ResearchUnlockRegistry = preload("res://scripts/research_unlock_registry.gd")
+const ResearchStoryArchive = preload("res://scripts/research_story_archive.gd")
 const PopulationDotHotspot = preload("res://scripts/components/population_dot_hotspot.gd")
 const IndividualStatusOverlay = preload("res://scripts/components/individual_status_overlay.gd")
 const StrategyPlaneView = preload("res://scripts/components/strategy_plane_view.gd")
 const PlayerInteractionScreen = preload("res://scripts/player_interaction_screen.gd")
 const TechnologyComparisonScreen = preload("res://scripts/technology_comparison_screen.gd")
+const OpeningChapterRules = preload("res://scripts/opening_chapter_rules.gd")
+const OpeningCampaignCurriculum = preload("res://scripts/opening_campaign_curriculum.gd")
+const CampaignSpine = preload("res://scripts/campaign_spine.gd")
 const PopulationLayoutUtils = preload("res://scripts/population_layout_utils.gd")
 const FitnessGameRules = preload("res://scripts/fitness_game_rules.gd")
 const NpcFitnessDecision = preload("res://scripts/npc_fitness_decision.gd")
@@ -44,9 +48,10 @@ var population_screen: Control
 var research_tree_screen: Control
 var player_interaction_screen: PlayerInteractionScreen
 var technology_comparison_screen: TechnologyComparisonScreen
+var player_desk_mode := "opening"
 var research_tree_editor: ResearchTreeEditor
 var research_show_all_btn: Button
-var research_show_all_nodes := true
+var research_show_all_nodes := false
 var research_explanation_lbl: Label
 var research_selected_technology_id := ""
 var research_effect_cache_signature := ""
@@ -92,6 +97,7 @@ var population_link_snap_radius := 72.0
 var population_node_context_menu: PopupMenu
 var population_node_context_target_id := ""
 var acceptance_scenario_menu: PopupMenu
+var player_desk_menu: PopupMenu
 var population_rename_dialog: ConfirmationDialog
 var population_rename_line_edit: LineEdit
 var population_rename_target_id := ""
@@ -100,6 +106,7 @@ var population_coefficient_mode := ""
 var population_coefficient_base_id := ""
 var population_coefficient_values: Dictionary = {}
 var population_view_mode: Dictionary = {}
+var desk_view_modes: Dictionary = {}
 var population_view_values: Dictionary = {}
 var population_view_toggle_panel: PanelContainer
 var population_view_toggle_buttons: Dictionary = {}
@@ -145,6 +152,9 @@ var game_auto_demo_speed_lbl: Label
 var game_auto_pause_btn: Button
 var game_consciousness_lbl: Label
 var game_turn_resolving := false
+var curriculum_celebrate_busy := false
+var player_desk_refresh_queued := false
+var opening_pending_years := 0
 var game_npc_active_id := ""
 var game_npc_active_target_id := ""
 var game_npc_active_action := ""
@@ -188,8 +198,9 @@ func _ready() -> void:
 	_build_player_interaction_screen()
 	_build_technology_comparison_screen()
 	_initialize_population_baseline()
-	_show_population_family()
 	_refresh_game_ui()
+	# 默认进入开局桌面（打捞台），不再先停在家谱池。
+	_start_opening_chapter_desk()
 
 
 func _S(bg: Color, bd: Color, bw: int, r: int) -> StyleBoxFlat:
@@ -312,7 +323,7 @@ func _build_objective_overlay(parent: Control) -> void:
 	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_sep(box, 5.0)
 	game_objective_panel.add_child(box)
-	var header := _lbl("当前任务", 17.0, Color(1.0, 0.84, 0.38))
+	var header := _lbl("此刻", 17.0, Color(1.0, 0.84, 0.38))
 	box.add_child(header)
 	game_objective_lbl = _wlbl("选择主角后开始游戏", 15.0, Color(0.98, 0.93, 0.78))
 	game_objective_lbl.custom_minimum_size = Vector2(360.0, 0.0)
@@ -323,6 +334,497 @@ func _build_objective_overlay(parent: Control) -> void:
 	game_objective_progress_lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_child(game_objective_progress_lbl)
 	parent.add_child(game_objective_panel)
+
+
+func _build_campaign_side_panel(fitness_box: VBoxContainer) -> void:
+	fitness_box.add_child(_lbl("桌面与池子", 16.0, Color(1.0, 0.84, 0.38)))
+	game_result_lbl = _wlbl("右键选主角 → 开始。桌子上的东西会慢慢来。", 13.0, Color(0.82, 0.86, 0.94))
+	game_result_lbl.custom_minimum_size = Vector2(300.0 * ui_scale, 0.0)
+	fitness_box.add_child(game_result_lbl)
+	game_turn_lbl = _lbl("回合：—", 14.0, Color(0.78, 0.84, 0.94))
+	fitness_box.add_child(game_turn_lbl)
+	game_action_points_lbl = _lbl("行动点：—", 14.0, Color(0.78, 0.84, 0.94))
+	fitness_box.add_child(game_action_points_lbl)
+	game_energy_lbl = _lbl("资源：—", 14.0, Color(0.78, 0.84, 0.94))
+	fitness_box.add_child(game_energy_lbl)
+	game_crisis_lbl = _lbl("近交危机：—", 14.0, Color(0.95, 0.72, 0.55))
+	fitness_box.add_child(game_crisis_lbl)
+	game_selected_member_lbl = _lbl("选中个体：无", 13.0, Color(0.74, 0.80, 0.90))
+	fitness_box.add_child(game_selected_member_lbl)
+	population_protagonist_name_lbl = _lbl("主角：未选", 13.0, Color(0.86, 0.90, 0.96))
+	fitness_box.add_child(population_protagonist_name_lbl)
+	population_fitness_lbl = _lbl("适合度：—", 13.0, Color(0.78, 0.90, 0.78))
+	fitness_box.add_child(population_fitness_lbl)
+	population_fitness_baseline_lbl = _lbl("基线：—", 12.0, Color(0.68, 0.74, 0.84))
+	fitness_box.add_child(population_fitness_baseline_lbl)
+	population_fitness_delta_lbl = _lbl("变化：—", 12.0, Color(0.68, 0.74, 0.84))
+	fitness_box.add_child(population_fitness_delta_lbl)
+
+	var start_row := HBoxContainer.new()
+	_sep(start_row, 8.0)
+	fitness_box.add_child(start_row)
+	game_start_btn = _make_body_toolbar_btn("开始游戏")
+	game_start_btn.pressed.connect(_game_start)
+	start_row.add_child(game_start_btn)
+	game_next_turn_btn = _make_body_toolbar_btn("推进五年")
+	game_next_turn_btn.pressed.connect(_on_campaign_next_turn_pressed)
+	start_row.add_child(game_next_turn_btn)
+
+	var life_row := HBoxContainer.new()
+	_sep(life_row, 8.0)
+	fitness_box.add_child(life_row)
+	game_help_btn = _make_body_toolbar_btn("帮助选中")
+	game_help_btn.pressed.connect(_game_help_selected_member)
+	life_row.add_child(game_help_btn)
+	game_end_btn = _make_body_toolbar_btn("结束")
+	game_end_btn.pressed.connect(_game_end)
+	life_row.add_child(game_end_btn)
+	game_restart_btn = _make_body_toolbar_btn("重开")
+	game_restart_btn.pressed.connect(_game_restart)
+	life_row.add_child(game_restart_btn)
+
+	var desk_row := HBoxContainer.new()
+	_sep(desk_row, 8.0)
+	fitness_box.add_child(desk_row)
+	var open_desk_btn := _make_body_toolbar_btn("打开桌面")
+	open_desk_btn.pressed.connect(_start_opening_chapter_desk_continue)
+	desk_row.add_child(open_desk_btn)
+	var opening_desk_btn := _make_body_toolbar_btn("重开桌面")
+	opening_desk_btn.pressed.connect(_start_opening_chapter_desk)
+	desk_row.add_child(opening_desk_btn)
+	var research_btn := _make_body_toolbar_btn("科技树")
+	research_btn.pressed.connect(_show_research_tree_screen)
+	desk_row.add_child(research_btn)
+
+	game_mate_title = _lbl("配偶（繁殖）", 14.0, Color(0.86, 0.82, 0.70))
+	fitness_box.add_child(game_mate_title)
+	game_mate_opt = OptionButton.new()
+	game_mate_opt.custom_minimum_size = Vector2(300.0 * ui_scale, 48.0 * ui_scale)
+	game_mate_opt.item_selected.connect(func(_i: int) -> void: _refresh_game_reproduction_preview())
+	fitness_box.add_child(game_mate_opt)
+	game_reproduction_preview_lbl = _wlbl("选择适龄异性后预览繁殖。", 12.0, Color(0.72, 0.78, 0.88))
+	fitness_box.add_child(game_reproduction_preview_lbl)
+	var breed_row := HBoxContainer.new()
+	_sep(breed_row, 8.0)
+	fitness_box.add_child(breed_row)
+	game_reproduce_btn = _make_body_toolbar_btn("尝试繁殖")
+	game_reproduce_btn.pressed.connect(_game_reproduce_with_selected_mate)
+	breed_row.add_child(game_reproduce_btn)
+	game_outsider_btn = _make_body_toolbar_btn("接纳外来者")
+	game_outsider_btn.pressed.connect(_game_recruit_outsider)
+	breed_row.add_child(game_outsider_btn)
+
+	game_allocation_title = _lbl("资源策略分配（%）", 14.0, Color(0.86, 0.82, 0.70))
+	fitness_box.add_child(game_allocation_title)
+	game_intelligence_spin = _make_game_allocation_spin("智力/积累", 25.0, fitness_box)
+	game_intelligence_spin.value_changed.connect(func(v: float) -> void: game_state["intelligence_allocation"] = v)
+	game_survival_spin = _make_game_allocation_spin("生存维持", 35.0, fitness_box)
+	game_survival_spin.value_changed.connect(func(v: float) -> void: game_state["survival_allocation"] = v)
+	game_reproduction_spin = _make_game_allocation_spin("繁殖投入", 40.0, fitness_box)
+	game_reproduction_spin.value_changed.connect(func(v: float) -> void: game_state["reproduction_allocation"] = v)
+
+	game_consciousness_title = _lbl("意识延续", 14.0, Color(0.86, 0.82, 0.70))
+	fitness_box.add_child(game_consciousness_title)
+	game_consciousness_lbl = _wlbl("研究意识科技后可用。", 12.0, Color(0.72, 0.78, 0.88))
+	fitness_box.add_child(game_consciousness_lbl)
+	var mind_row := HBoxContainer.new()
+	_sep(mind_row, 8.0)
+	fitness_box.add_child(mind_row)
+	var donor_btn := _make_body_toolbar_btn("设供体")
+	donor_btn.pressed.connect(_game_set_selected_consciousness_donor)
+	mind_row.add_child(donor_btn)
+	var copy_btn := _make_body_toolbar_btn("意识复制")
+	copy_btn.pressed.connect(_game_copy_consciousness_to_selected)
+	mind_row.add_child(copy_btn)
+	game_transfer_btn = _make_body_toolbar_btn("意识迁移")
+	game_transfer_btn.pressed.connect(_game_attempt_consciousness_transfer_to_selected)
+	mind_row.add_child(game_transfer_btn)
+
+
+func _on_campaign_next_turn_pressed() -> void:
+	_game_advance_turn()
+
+
+func _game_reproduce_with_selected_mate() -> void:
+	var mate_id := _game_selected_mate_id()
+	if mate_id.is_empty():
+		_game_log_event("请先在配偶列表中选择适龄异性。")
+		_refresh_game_ui()
+		return
+	if not _game_action_type_unlocked("reproduce"):
+		_game_log_event("繁殖尚未解锁；先完成生长阶段。")
+		_refresh_game_ui()
+		return
+	game_forced_reproduction_actor_id = population_protagonist_id
+	game_forced_reproduction_mate_id = mate_id
+	game_last_created_child_id = ""
+	_game_attempt_reproduction(false)
+	game_forced_reproduction_actor_id = ""
+	game_forced_reproduction_mate_id = ""
+	_refresh_game_ui()
+
+
+func _game_objective_status(stage: int = -1) -> Dictionary:
+	var unlocked_stage := int(game_state.get("unlocked_stage", 0)) if stage < 0 else stage
+	if bool(game_state.get("victory", false)):
+		return {
+			"title": "延续已经立住",
+			"detail": "适合度是评价，不是终点。%s" % CampaignSpine.core_question(),
+			"short": "完成",
+		}
+	var copies := int(game_state.get("copy_count", 0))
+	var transfers := int(game_state.get("transfer_count", 0))
+	var fitness_now := 0.0
+	if not population_protagonist_id.is_empty():
+		fitness_now = _calculate_population_fitness(_game_fitness_origin_id())
+	var fitness_delta := fitness_now - population_protagonist_baseline_fitness
+	if unlocked_stage >= 7:
+		return {
+			"title": "延续：复制 %d · 迁移 %d · 适合度Δ %s" % [
+				copies,
+				transfers,
+				FitnessGameRules.format_number(fitness_delta),
+			],
+			"detail": CampaignSpine.core_question(),
+			"short": "复制%d 迁移%d" % [copies, transfers],
+		}
+	var line := CampaignSpine.desk_line(unlocked_stage, false)
+	return {
+		"title": line,
+		"detail": line,
+		"short": line,
+	}
+
+
+func _game_player_controls_body(body_id: String) -> bool:
+	## 玩家只能以「自己的身体」或「己方意识控制的身体」行动——不是上帝点选任意人。
+	if body_id.is_empty() or not individual_defs.has(body_id):
+		return false
+	if body_id == population_protagonist_id:
+		return true
+	if not game_consciousness_enabled:
+		return false
+	var body := individual_defs[body_id] as Dictionary
+	if not bool(body.get("alive", true)):
+		return false
+	var player_faction := _population_protagonist_consciousness_faction_id()
+	if player_faction.is_empty():
+		return false
+	return str(body.get("controller_faction_id", body_id)) == player_faction
+
+
+func _game_mate_reproduction_consent(actor_id: String, mate_id: String) -> Dictionary:
+	## 对方按自己的适合度利益决定是否接受亲缘投资；验收作弊可跳过。
+	if game_acceptance_cheat_enabled:
+		return {"ok": true, "reason": ""}
+	if actor_id.is_empty() or mate_id.is_empty():
+		return {"ok": false, "reason": "缺少有效双方。"}
+	if not individual_defs.has(actor_id) or not individual_defs.has(mate_id):
+		return {"ok": false, "reason": "对象不在。"}
+	var matrix := _game_decision_relationship_matrix()
+	var getter := _game_decision_relationship_getter()
+	var turn := int(game_state.get("turn", 1))
+	var mate_origin := str((individual_defs[mate_id] as Dictionary).get("npc_consciousness_origin_id", mate_id))
+	var choice := NpcFitnessDecision.choose_action(
+		mate_id,
+		individual_defs,
+		matrix,
+		getter,
+		40.0,
+		35.0,
+		turn,
+		mate_origin
+	)
+	var best_repro := -999.0
+	var reason := "对方眼下更想保存自己的机会。"
+	for item in choice.get("alternatives", []) as Array:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var alt := item as Dictionary
+		if str(alt.get("type", "")) != "reproduce":
+			continue
+		if str(alt.get("target_id", "")) != actor_id:
+			continue
+		best_repro = float(alt.get("score", -999.0))
+		reason = str(alt.get("reason", reason))
+		break
+	# 开局：远亲对象默认肯配合；近亲仍可能拒绝。
+	var pair_r := _game_decision_relationship_get(matrix, actor_id, mate_id)
+	if player_desk_mode == "opening" and pair_r <= 0.08:
+		return {"ok": true, "reason": "远亲对象愿意尝试。"}
+	var threshold := 0.015 if pair_r <= 0.08 else 0.045
+	if player_desk_mode == "opening":
+		threshold *= 0.35
+	if best_repro < threshold:
+		return {
+			"ok": false,
+			"reason": "对方算过利益后拒绝配合（%s）。" % reason,
+		}
+	return {"ok": true, "reason": reason}
+
+
+func _game_living_descendant_count() -> int:
+	var depths := _game_protagonist_descendant_depths()
+	var count := 0
+	for key in depths.keys():
+		var iid := str(key)
+		if int(depths[iid]) <= 0:
+			continue
+		if individual_defs.has(iid) and bool((individual_defs[iid] as Dictionary).get("alive", true)):
+			count += 1
+	return count
+
+
+func _game_note_growth_action() -> void:
+	game_state["growth_actions"] = int(game_state.get("growth_actions", 0)) + 1
+	game_state["pending_help"] = true
+
+
+func _game_update_objectives(log_completions: bool = true) -> void:
+	if not bool(game_state.get("started", false)) or bool(game_state.get("ended", false)):
+		return
+	# 开局长战役：有课程进度时，阶段由 beat 推进。
+	if game_state.has("curriculum"):
+		_curriculum_sync_stage(log_completions)
+		return
+	var stage := clampi(int(game_state.get("unlocked_stage", 0)), 0, FitnessGameRules.MAX_CAMPAIGN_STAGE)
+	var turn := int(game_state.get("turn", 1))
+	var entered := int(game_state.get("stage_entered_turn", turn))
+	var turns_in_stage := maxi(0, turn - entered)
+	var growth_actions := int(game_state.get("growth_actions", 0))
+	var next_stage := stage
+
+	match stage:
+		0:
+			if (bool(game_state.get("tested_help", false)) or growth_actions >= 1) and turn >= 2:
+				next_stage = 1
+		1:
+			if growth_actions >= 3 or (bool(game_state.get("tested_help", false)) and turn >= 4):
+				next_stage = 2
+		2:
+			if bool(game_state.get("tested_reproduction", false)):
+				next_stage = 3
+		3:
+			if _game_living_descendant_count() >= 1:
+				next_stage = 4
+		4:
+			if bool(game_state.get("viewed_fitness", false)) or turns_in_stage >= 1 or _research_has_technology("tech_genetic_diffusion"):
+				next_stage = 5
+		5:
+			if bool(game_state.get("viewed_inbreeding", false)) or turns_in_stage >= 1 or _research_has_technology("tech_pairing_calculation"):
+				next_stage = 6
+		6:
+			if bool(game_state.get("tested_outsider", false)):
+				next_stage = 7
+		_:
+			pass
+
+	if next_stage > stage:
+		for unlocked in range(stage + 1, next_stage + 1):
+			game_state["unlocked_stage"] = unlocked
+			game_state["objective_stage"] = unlocked
+			game_state["stage_entered_turn"] = turn
+		game_state["action_points"] = int(game_state.get("action_points", 0)) + 2
+		if individual_defs.has(population_protagonist_id):
+			var body := individual_defs[population_protagonist_id] as Dictionary
+			body["energy"] = float(body.get("energy", 0.0)) + 18.0
+			individual_defs[population_protagonist_id] = body
+		game_state["energy"] = _game_player_energy()
+		if log_completions:
+			var line := CampaignSpine.desk_line(next_stage, false)
+			_game_log_event("桌上多了什么：%s" % line)
+		if game_fitness_panel != null:
+			game_fitness_panel.visible = true
+	if int(game_state.get("continuation_count", 0)) >= 3 and not bool(game_state.get("victory", false)):
+		game_state["victory"] = true
+		game_state["game_over"] = false
+		game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
+		_game_log_event("三次意识延续已立住。")
+
+
+func _curriculum_progress() -> Dictionary:
+	return OpeningCampaignCurriculum.normalize_progress(game_state.get("curriculum", {}) as Dictionary)
+
+
+func _curriculum_save(progress: Dictionary) -> void:
+	game_state["curriculum"] = OpeningCampaignCurriculum.normalize_progress(progress)
+
+
+func _curriculum_note_event(event: String, amount: int = 1, context: Dictionary = {}) -> void:
+	var before := _curriculum_progress()
+	var progress := OpeningCampaignCurriculum.note_event(before, event, amount, context)
+	_curriculum_save(progress)
+	_curriculum_sync_chapter_line(progress)
+	# 庆祝/换拍延后：别和生殖成功后的桌面重建抢同一栈。
+	call_deferred("_curriculum_try_present_or_celebrate")
+
+
+func _curriculum_sync_chapter_line(progress: Dictionary) -> void:
+	var chapter := _opening_chapter_state().duplicate(true)
+	chapter["line"] = OpeningCampaignCurriculum.desk_line(progress)
+	chapter["banner"] = OpeningCampaignCurriculum.progress_summary(progress)
+	if bool(progress.get("body_done", false)):
+		chapter["body_done"] = true
+		chapter["act"] = 3
+	game_state["opening_chapter"] = chapter
+
+
+func _curriculum_try_present_or_celebrate() -> void:
+	if curriculum_celebrate_busy:
+		return
+	if player_desk_mode != "opening":
+		return
+	var progress := _curriculum_progress()
+	if bool(progress.get("victory", false)):
+		game_state["victory"] = true
+		_curriculum_sync_chapter_line(progress)
+		_refresh_player_interaction_screen_if_visible()
+		return
+	# 新拍先亮教学句，再检查当前练习是否已满足
+	var beat_id := OpeningCampaignCurriculum.current_beat_id(progress)
+	var shown := (progress.get("lesson_shown", {}) as Dictionary).duplicate(true)
+	if not bool(shown.get(beat_id, false)):
+		shown[beat_id] = true
+		progress["lesson_shown"] = shown
+		_curriculum_save(progress)
+		_curriculum_sync_chapter_line(progress)
+		if player_interaction_screen != null and player_interaction_screen.has_method("show_task_line"):
+			player_interaction_screen.show_task_line(OpeningCampaignCurriculum.lesson_for_current(progress), false)
+		else:
+			_refresh_player_interaction_screen_if_visible()
+		# 教学句也停留一下再检查是否已完成；若已完成则进入绿字
+		curriculum_celebrate_busy = true
+		get_tree().create_timer(1.2).timeout.connect(func() -> void:
+			curriculum_celebrate_busy = false
+			_curriculum_try_celebrate_if_met()
+		, CONNECT_ONE_SHOT)
+		return
+	_curriculum_try_celebrate_if_met()
+
+
+func _curriculum_try_celebrate_if_met() -> void:
+	if curriculum_celebrate_busy:
+		return
+	var progress := _curriculum_progress()
+	_curriculum_sync_chapter_line(progress)
+	if not OpeningCampaignCurriculum.is_current_practice_met(progress):
+		if player_interaction_screen != null and player_interaction_screen.has_method("show_task_line"):
+			player_interaction_screen.show_task_line(OpeningCampaignCurriculum.desk_line(progress), false)
+		return
+	curriculum_celebrate_busy = true
+	var line := OpeningCampaignCurriculum.practice_complete_line(progress)
+	if player_interaction_screen != null and player_interaction_screen.has_method("play_practice_complete"):
+		player_interaction_screen.play_practice_complete(line, OpeningCampaignCurriculum.PRACTICE_CELEBRATE_SEC)
+	else:
+		_game_log_event(line)
+		get_tree().create_timer(OpeningCampaignCurriculum.PRACTICE_CELEBRATE_SEC).timeout.connect(_on_practice_celebrate_finished, CONNECT_ONE_SHOT)
+
+
+func _on_practice_celebrate_finished() -> void:
+	var was_body_done := bool(_curriculum_progress().get("body_done", false))
+	var before_beat := int(_curriculum_progress().get("beat_index", 0))
+	var progress := OpeningCampaignCurriculum.advance_one_practice(_curriculum_progress())
+	_curriculum_save(progress)
+	_curriculum_sync_chapter_line(progress)
+	if bool(progress.get("body_done", false)) and not was_body_done and not bool(game_state.get("campaign_from_opening", false)):
+		_game_log_event("时间开始走了：【生存】每转完一轮过一年。")
+		_continue_opening_into_campaign()
+	_curriculum_sync_stage(true)
+	if bool(progress.get("victory", false)):
+		game_state["victory"] = true
+		_game_log_event("开幕主线已走完。适合度是评价，不是终点。")
+	curriculum_celebrate_busy = false
+	var after_beat := int(progress.get("beat_index", 0))
+	if after_beat != before_beat:
+		_opening_prepare_beat_resources(OpeningCampaignCurriculum.current_beat_id(progress))
+		_refresh_player_interaction_screen_if_visible()
+	else:
+		if player_interaction_screen != null and player_interaction_screen.has_method("apply_survival_absorb_result"):
+			player_interaction_screen.apply_survival_absorb_result(_player_interaction_snapshot())
+		elif player_interaction_screen != null and player_interaction_screen.has_method("show_task_line"):
+			player_interaction_screen.show_task_line(OpeningCampaignCurriculum.desk_line(progress), false)
+	# 下一练习若已满足，继续绿字
+	_curriculum_try_present_or_celebrate()
+
+
+func _on_player_interaction_skip_task_requested() -> void:
+	if player_desk_mode != "opening":
+		return
+	if not bool(game_state.get("started", false)):
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			_player_interaction_ensure_game_started()
+	var before := _curriculum_progress()
+	if bool(before.get("victory", false)):
+		_game_log_event("已经没有下一任务了。")
+		return
+	curriculum_celebrate_busy = false
+	if player_interaction_screen != null and player_interaction_screen.has_method("cancel_practice_celebrate"):
+		player_interaction_screen.cancel_practice_celebrate()
+	var before_lesson := OpeningCampaignCurriculum.lesson_for_current(before)
+	var was_body_done := bool(before.get("body_done", false))
+	var progress := OpeningCampaignCurriculum.skip_to_next_beat(before)
+	# 新任务先显示教学句（不要立刻标成已看过）
+	var shown := (progress.get("lesson_shown", {}) as Dictionary).duplicate(true)
+	var new_id := OpeningCampaignCurriculum.current_beat_id(progress)
+	var before_id := OpeningCampaignCurriculum.current_beat_id(before)
+	if new_id != before_id:
+		shown.erase(new_id)
+	progress["lesson_shown"] = shown
+	_curriculum_save(progress)
+	_curriculum_sync_chapter_line(progress)
+	# 「下一任务」也要同步生长努力，否则跳到生殖拍会被挡住。
+	game_state["growth_actions"] = maxi(
+		int(game_state.get("growth_actions", 0)),
+		int((progress.get("counters", {}) as Dictionary).get("growth", 0))
+	)
+	if OpeningCampaignCurriculum.BEAT_ORDER.find(new_id) >= OpeningCampaignCurriculum.BEAT_ORDER.find("mate_and_breed"):
+		game_state["growth_actions"] = maxi(int(game_state.get("growth_actions", 0)), 2)
+	_opening_prepare_beat_resources(new_id)
+	if bool(progress.get("body_done", false)) and not was_body_done and not bool(game_state.get("campaign_from_opening", false)):
+		_game_log_event("时间开始走了：【生存】每转完一轮过一年。")
+		_continue_opening_into_campaign()
+	_curriculum_sync_stage(true)
+	if bool(progress.get("victory", false)):
+		game_state["victory"] = true
+	_game_log_event("已完成当前任务并跳到下一任务。离开：%s" % before_lesson)
+	_refresh_player_interaction_screen_if_visible()
+	# 若新任务练习已满足，绿字演出
+	_curriculum_try_present_or_celebrate()
+
+
+func _curriculum_sync_stage(log_completions: bool = true) -> void:
+	var progress := _curriculum_progress()
+	if not bool(progress.get("body_done", false)):
+		return
+	var desired := OpeningCampaignCurriculum.campaign_stage(progress)
+	desired = clampi(desired, 0, FitnessGameRules.MAX_CAMPAIGN_STAGE)
+	var current := clampi(int(game_state.get("unlocked_stage", 0)), 0, FitnessGameRules.MAX_CAMPAIGN_STAGE)
+	if desired > current:
+		var turn := int(game_state.get("turn", 1))
+		for unlocked in range(current + 1, desired + 1):
+			game_state["unlocked_stage"] = unlocked
+			game_state["objective_stage"] = unlocked
+			game_state["stage_entered_turn"] = turn
+		game_state["action_points"] = int(game_state.get("action_points", 0)) + 2
+		if individual_defs.has(population_protagonist_id):
+			var body := individual_defs[population_protagonist_id] as Dictionary
+			body["energy"] = float(body.get("energy", 0.0)) + 6.0
+			individual_defs[population_protagonist_id] = body
+			_opening_funds_set(float(body.get("energy", _opening_funds_get())))
+		if log_completions:
+			_game_log_event(OpeningCampaignCurriculum.lesson_for_current(progress))
+		if desired >= 4:
+			game_state["viewed_fitness"] = true
+		if desired >= 5:
+			game_state["viewed_inbreeding"] = true
+		if desired >= 7:
+			game_consciousness_enabled = true
+		if game_fitness_panel != null:
+			game_fitness_panel.visible = true
+	if bool(progress.get("victory", false)):
+		game_state["victory"] = true
+		game_state["game_over"] = false
+		game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
 
 
 func _on_auto_demo_speed_changed(value: float) -> void:
@@ -519,8 +1021,9 @@ func _build_population_screen() -> void:
 	topbar.add_child(comparison_btn)
 	var player_ui_btn := _make_body_toolbar_btn("玩家交互界面")
 	player_ui_btn.custom_minimum_size = Vector2(230, 58)
-	player_ui_btn.tooltip_text = "进入面向玩家的生命桌面：从家谱池里挑出主角、近亲、候选对象、统计和科技。"
-	player_ui_btn.pressed.connect(_show_player_interaction_screen)
+	player_ui_btn.tooltip_text = "打开桌面。"
+	player_ui_btn.pressed.connect(_show_player_desk_menu.bind(player_ui_btn))
+	player_ui_btn.mouse_entered.connect(_show_player_desk_menu.bind(player_ui_btn))
 	topbar.add_child(player_ui_btn)
 	population_back_btn = _make_body_toolbar_btn("退出游戏")
 	population_back_btn.custom_minimum_size = Vector2(150, 58)
@@ -679,6 +1182,7 @@ func _build_population_screen() -> void:
 	population_viewport.add_child(strategy_plane_view)
 	_build_population_view_toggle_panel(population_viewport)
 	_build_research_effect_toggle_panel(population_viewport)
+	_build_objective_overlay(population_viewport)
 	game_fitness_panel = PanelContainer.new()
 	game_fitness_panel.custom_minimum_size = Vector2(380.0 * ui_scale, 0.0)
 	game_fitness_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -699,8 +1203,10 @@ func _build_population_screen() -> void:
 	fitness_scroll.add_child(fitness_margin)
 	var fitness_box := VBoxContainer.new()
 	fitness_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sep(fitness_box, 14.0)
+	_sep(fitness_box, 10.0)
 	fitness_margin.add_child(fitness_box)
+	_build_campaign_side_panel(fitness_box)
+	fitness_box.add_child(HSeparator.new())
 	game_auto_demo_btn = _make_body_toolbar_btn("自动演示")
 	game_auto_demo_btn.pressed.connect(_game_run_auto_demo)
 	fitness_box.add_child(game_auto_demo_btn)
@@ -725,7 +1231,7 @@ func _build_population_screen() -> void:
 	fitness_box.add_child(_lbl("事件记录", 14.0, Color(0.66, 0.72, 0.82)))
 	game_log = RichTextLabel.new()
 	game_log.fit_content = false
-	game_log.custom_minimum_size = Vector2(300.0 * ui_scale, 520.0 * ui_scale)
+	game_log.custom_minimum_size = Vector2(300.0 * ui_scale, 360.0 * ui_scale)
 	game_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	game_log.scroll_active = true
 	game_log.bbcode_enabled = false
@@ -737,6 +1243,9 @@ func _build_population_screen() -> void:
 	acceptance_scenario_menu = PopupMenu.new()
 	acceptance_scenario_menu.id_pressed.connect(_on_acceptance_scenario_menu_id_pressed)
 	population_screen.add_child(acceptance_scenario_menu)
+	player_desk_menu = PopupMenu.new()
+	player_desk_menu.id_pressed.connect(_on_player_desk_menu_id_pressed)
+	population_screen.add_child(player_desk_menu)
 	population_rename_dialog = ConfirmationDialog.new()
 	population_rename_dialog.title = "重命名个体"
 	var rename_box := VBoxContainer.new()
@@ -777,7 +1286,7 @@ func _build_research_tree_screen() -> void:
 	topbar.add_child(title)
 	var back_btn := _make_body_toolbar_btn("返回")
 	back_btn.custom_minimum_size = Vector2(128, 58)
-	back_btn.pressed.connect(_show_population_family)
+	back_btn.pressed.connect(_on_research_tree_back_pressed)
 	topbar.add_child(back_btn)
 	research_show_all_btn = _make_body_toolbar_btn("全部可见")
 	research_show_all_btn.custom_minimum_size = Vector2(168, 58)
@@ -803,6 +1312,13 @@ func _build_research_tree_screen() -> void:
 	_refresh_research_tree_visibility()
 
 
+func _on_research_tree_back_pressed() -> void:
+	if player_desk_mode == "opening":
+		_show_player_interaction_screen()
+		return
+	_show_population_family()
+
+
 func _toggle_research_show_all_nodes() -> void:
 	research_show_all_nodes = not research_show_all_nodes
 	_refresh_research_tree_visibility()
@@ -814,59 +1330,7 @@ func _on_research_technology_selected(technology_id: String) -> void:
 
 
 func _research_technology_name(technology_id: String) -> String:
-	match technology_id:
-		"tech_bloodline_mapping":
-			return "血缘测绘"
-		"tech_pairing_calculation":
-			return "配对计算"
-		"tech_embryo_craft":
-			return "胚胎工艺"
-		"tech_gamete_engineering":
-			return "配子工程"
-		"tech_external_gestation":
-			return "妊娠外置"
-		"tech_genetic_direction_control":
-			return "遗传方向控制"
-		"tech_parental_recombination":
-			return "亲本重组"
-		"tech_genetic_diffusion":
-			return "遗传扩散"
-		"tech_lineage_maintenance":
-			return "谱系维护"
-		"tech_body_maintenance":
-			return "身体维持"
-		"tech_metabolic_scheduling":
-			return "代谢调度"
-		"tech_tissue_repair":
-			return "组织修复"
-		"tech_developmental_shaping":
-			return "发育塑形"
-		"tech_resource_internalization":
-			return "资源内化"
-		"tech_aging_control":
-			return "衰老控制"
-		"tech_environmental_adaptation":
-			return "环境适应"
-		"tech_body_part_engineering":
-			return "身体部件工程"
-		"tech_carrier_engineering":
-			return "载体工程"
-		"tech_neural_interface":
-			return "神经接口"
-		"tech_personality_computation":
-			return "人格计算"
-		"tech_self_inscription":
-			return "自我刻录"
-		"tech_consciousness_copy":
-			return "意识复制"
-		"tech_consciousness_migration":
-			return "意识迁移"
-		"tech_consciousness_negotiation":
-			return "意识协商"
-		"tech_group_mind":
-			return "群体心智"
-		_:
-			return technology_id
+	return ResearchUnlockRegistry.technology_name(technology_id)
 
 
 func _research_technology_reason(technology_id: String, metrics: Dictionary, visible_ids: Array[String]) -> String:
@@ -1206,7 +1670,25 @@ func _research_visible_technology_ids() -> Array[String]:
 		ids.append("tech_group_mind")
 	if ids.has("tech_group_mind") and ids.has("tech_genetic_diffusion"):
 		ids.append("tech_lineage_maintenance")
-	return ids
+	# 场面条件不能跳过科技树箭头：只有前置已结算（含无前置根节点）才可见/可研。
+	var researched := _researched_technology_ids()
+	var filtered: Array[String] = []
+	var seen: Dictionary = {}
+	for tech_id in ids:
+		var id := str(tech_id)
+		if seen.has(id):
+			continue
+		if not ResearchUnlockRegistry.prerequisites_satisfied(id, researched):
+			continue
+		seen[id] = true
+		filtered.append(id)
+	# 根节点始终可见（无前置），避免场面条件漏掉起点。
+	for root_id in ResearchUnlockRegistry.root_technology_ids():
+		if seen.has(root_id):
+			continue
+		seen[root_id] = true
+		filtered.append(root_id)
+	return filtered
 
 
 func _research_effect_signature() -> String:
@@ -1388,14 +1870,23 @@ func _research_visible_technology_lookup() -> Array[String]:
 	return _research_visible_technology_ids()
 
 
+func _researched_technology_ids() -> Array[String]:
+	var result: Array[String] = []
+	for key in research_active_effect_ids.keys():
+		result.append(str(key))
+	return result
+
+
 func _population_view_unlocked(mode: String) -> bool:
 	if research_show_all_nodes:
 		return true
 	if mode == "gene_shares":
 		return true
-	if not game_consciousness_enabled and mode == "own_consciousness":
+	# 视角 = 需要路径 OR 科技路径。
+	var need_flags := OpeningCampaignCurriculum.views_unlocked_by_need(_curriculum_progress())
+	if mode == "own_consciousness" and not game_consciousness_enabled and not bool(need_flags.get(mode, false)):
 		return false
-	return ResearchUnlockRegistry.can_use_view(mode, _research_visible_technology_lookup())
+	return ResearchUnlockRegistry.can_use_view_with_need(mode, _researched_technology_ids(), need_flags)
 
 
 func _make_population_view_toggle_btn(label: String, mode: String, hint: String) -> Button:
@@ -1472,6 +1963,14 @@ func _set_population_view_mode(mode: String) -> void:
 		population_view_mode.erase(mode)
 	else:
 		population_view_mode[mode] = true
+	if mode == "fitness":
+		game_state["viewed_fitness"] = true
+		_game_update_objectives(false)
+	if mode == "own_inbreeding":
+		game_state["viewed_inbreeding"] = true
+		_game_update_objectives(false)
+	if population_view_mode.has(mode):
+		_curriculum_note_event("view_%s" % mode)
 	population_coefficient_mode = ""
 	population_coefficient_base_id = ""
 	population_coefficient_values.clear()
@@ -1490,8 +1989,8 @@ func _refresh_population_view_toggle_buttons() -> void:
 			continue
 		var unlocked := _population_view_unlocked(mode)
 		button.disabled = not unlocked
-		var base_hint := button.tooltip_text.split("\n")[0]
-		button.tooltip_text = base_hint if unlocked else "%s\n%s" % [base_hint, ResearchUnlockRegistry.locked_view_hint(mode)]
+		var use_hint := ResearchUnlockRegistry.view_use_hint(mode)
+		button.tooltip_text = use_hint if unlocked else "%s\n%s" % [use_hint, ResearchUnlockRegistry.locked_view_hint(mode)]
 		if not unlocked and population_view_mode.has(mode):
 			population_view_mode.erase(mode)
 		if mode == "gene_shares":
@@ -1526,6 +2025,7 @@ func _return_to_menu() -> void:
 
 
 func _show_research_tree_screen() -> void:
+	# 开局与正式局同一入口：进真正的科技树界面（三道 + 前置箭头）。
 	if population_screen != null:
 		population_screen.visible = false
 	if player_interaction_screen != null:
@@ -1534,6 +2034,19 @@ func _show_research_tree_screen() -> void:
 		technology_comparison_screen.visible = false
 	if research_tree_screen != null:
 		research_tree_screen.visible = true
+		_refresh_research_tree_visibility()
+	_game_log_event("科技树：生长 / 生育 / 意识。无前置的根节点可先研；其余须箭头前置完成。")
+
+
+func _hide_all_player_surfaces() -> void:
+	if population_screen != null:
+		population_screen.visible = false
+	if research_tree_screen != null:
+		research_tree_screen.visible = false
+	if player_interaction_screen != null:
+		player_interaction_screen.visible = false
+	if technology_comparison_screen != null:
+		technology_comparison_screen.visible = false
 
 
 func _build_player_interaction_screen() -> void:
@@ -1542,12 +2055,23 @@ func _build_player_interaction_screen() -> void:
 	player_interaction_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	player_interaction_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	player_interaction_screen.visible = false
-	player_interaction_screen.back_requested.connect(_show_population_family)
+	player_interaction_screen.back_requested.connect(_on_player_interaction_back_requested)
 	player_interaction_screen.research_requested.connect(_show_research_tree_screen)
 	player_interaction_screen.individual_selected.connect(_on_player_interaction_individual_selected)
 	player_interaction_screen.action_requested.connect(_on_player_interaction_action_requested)
 	player_interaction_screen.research_action_requested.connect(_on_player_interaction_research_action_requested)
 	player_interaction_screen.cheat_mode_toggled.connect(_set_acceptance_cheat_enabled)
+	player_interaction_screen.survival_tick_requested.connect(_on_player_interaction_survival_tick)
+	player_interaction_screen.desk_pause_changed.connect(_on_player_desk_pause_changed)
+	player_interaction_screen.desk_speed_changed.connect(_on_player_desk_speed_changed)
+	player_interaction_screen.campaign_enter_requested.connect(_enter_campaign_from_opening)
+	player_interaction_screen.skip_task_requested.connect(_on_player_interaction_skip_task_requested)
+	if player_interaction_screen.has_signal("practice_celebrate_finished"):
+		player_interaction_screen.practice_celebrate_finished.connect(_on_practice_celebrate_finished)
+	if player_interaction_screen.has_signal("desk_view_toggled"):
+		player_interaction_screen.desk_view_toggled.connect(_on_desk_view_toggled)
+	if player_interaction_screen.has_signal("task_jump_requested"):
+		player_interaction_screen.task_jump_requested.connect(_on_opening_task_jump_requested)
 	add_child(player_interaction_screen)
 
 
@@ -1557,30 +2081,234 @@ func _build_technology_comparison_screen() -> void:
 	technology_comparison_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	technology_comparison_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	technology_comparison_screen.visible = false
-	technology_comparison_screen.close_requested.connect(_show_player_interaction_screen)
+	technology_comparison_screen.close_requested.connect(_show_population_family)
 	technology_comparison_screen.set_main_step_callback(Callable(self, "_technology_comparison_step_with_main_logic"))
 	add_child(technology_comparison_screen)
 
 
+func _show_player_desk_menu(anchor: Control) -> void:
+	if player_desk_menu == null or anchor == null:
+		return
+	player_desk_menu.clear()
+	player_desk_menu.add_item("打开桌面", 0)
+	player_desk_menu.add_item("重开桌面", 1)
+	var rect := anchor.get_global_rect()
+	player_desk_menu.position = Vector2i(rect.position + Vector2(0.0, rect.size.y + 4.0))
+	player_desk_menu.popup()
+
+
+func _on_player_desk_menu_id_pressed(id: int) -> void:
+	match id:
+		0:
+			_show_full_player_desk()
+		1:
+			_start_opening_chapter_desk()
+		_:
+			pass
+
+
+func _show_full_player_desk() -> void:
+	# 主路径就是开局打捞台，不再切到元素堆满的「主桌面」。
+	_start_opening_chapter_desk_continue()
+
+
+func _start_opening_chapter_desk() -> void:
+	player_desk_mode = "opening"
+	research_show_all_nodes = false
+	desk_view_modes.clear()
+	game_state["announced_view_unlocks"] = {}
+	_set_acceptance_cheat_enabled(false, false)
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		var default_pid := _find_default_protagonist_id()
+		if not default_pid.is_empty():
+			_set_population_protagonist(default_pid)
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_game_log_event("桌面：尚未找到默认主角，先用测试资金跑生存。")
+		_player_interaction_ensure_opening_test_funds()
+		_opening_chapter_begin()
+	else:
+		if not bool(game_state.get("started", false)):
+			_game_start()
+		_player_interaction_ensure_opening_test_funds()
+		_opening_chapter_begin()
+		_game_log_event("桌面：主角 %s。东西会慢慢来。" % str((individual_defs[population_protagonist_id] as Dictionary).get("name", population_protagonist_id)))
+	_show_player_interaction_screen()
+
+
+func _start_opening_chapter_desk_continue() -> void:
+	## 不重置章节：回到同一张打捞台继续。
+	player_desk_mode = "opening"
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		var default_pid := _find_default_protagonist_id()
+		if not default_pid.is_empty():
+			_set_population_protagonist(default_pid)
+	if not bool(game_state.get("started", false)):
+		_player_interaction_ensure_game_started()
+	_player_interaction_ensure_opening_test_funds()
+	if _opening_chapter_state().is_empty() or not game_state.has("opening_chapter"):
+		_opening_chapter_begin()
+	_show_player_interaction_screen()
+
+
+func _opening_chapter_begin() -> void:
+	var baseline := 0.0
+	if not population_protagonist_id.is_empty():
+		baseline = _calculate_population_fitness(_game_fitness_origin_id())
+	var progress := OpeningCampaignCurriculum.default_progress()
+	_curriculum_save(progress)
+	game_state["opening_chapter"] = {
+		"act": 1,
+		"survival_count": 0,
+		"work_count": 0,
+		"growth_count": 0,
+		"body_done": false,
+		"done": false,
+		"baseline_fitness": baseline,
+		"ending_fitness": baseline,
+		"banner": OpeningCampaignCurriculum.progress_summary(progress),
+		"line": OpeningCampaignCurriculum.lesson_for_current(progress),
+	}
+	game_state["campaign_from_opening"] = false
+	game_state["max_turns"] = maxi(int(game_state.get("max_turns", FitnessGameRules.DEFAULT_MAX_TURNS)), OpeningCampaignCurriculum.MAX_TURNS_FOR_CAMPAIGN)
+	game_state["announced_view_unlocks"] = {}
+	desk_view_modes.clear()
+	_opening_funds_set(_opening_funds_read_body_or_default())
+	_game_log_event("开始。适合度基线 %s。主线在这张桌上慢慢来。" % _format_population_coefficient(baseline))
+	_game_log_event(OpeningCampaignCurriculum.lesson_for_current(progress))
+	# 开局后立刻按「从零累计」呈现当前任务；若已满足则绿字 3 秒
+	call_deferred("_curriculum_try_present_or_celebrate")
+
+
+func _opening_funds_read_body_or_default() -> float:
+	if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+		var body := individual_defs[population_protagonist_id] as Dictionary
+		if body.has("energy"):
+			return float(body.get("energy", FitnessGameRules.DEFAULT_ENERGY))
+	return FitnessGameRules.DEFAULT_ENERGY
+
+
+func _opening_funds_get() -> float:
+	if game_state.has("opening_desk_funds"):
+		return float(game_state.get("opening_desk_funds", FitnessGameRules.DEFAULT_ENERGY))
+	return _opening_funds_read_body_or_default()
+
+
+func _opening_funds_set(amount: float) -> void:
+	# 账本是开局桌面唯一真相；normalize 不得再丢掉这个键。
+	game_state["opening_desk_funds"] = float(amount)
+	game_state["energy"] = float(amount)
+	if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+		var body := individual_defs[population_protagonist_id] as Dictionary
+		body["energy"] = float(amount)
+		individual_defs[population_protagonist_id] = body
+
+
+func _opening_funds_add(delta: float) -> float:
+	var next_amount := _opening_funds_get() + delta
+	_opening_funds_set(next_amount)
+	return next_amount
+
+
+func _opening_chapter_state() -> Dictionary:
+	var state := game_state.get("opening_chapter", {}) as Dictionary
+	if state.is_empty():
+		return OpeningChapterRules.default_state(0.0)
+	return state
+
+
+func _opening_chapter_note(kind: String) -> void:
+	if player_desk_mode != "opening":
+		return
+	match kind:
+		"survival":
+			_curriculum_note_event("survival")
+			_curriculum_note_event("funds_above", 1, {"funds": _opening_funds_get()})
+		"work":
+			_curriculum_note_event("work")
+			_curriculum_note_event("funds_above", 1, {"funds": _opening_funds_get()})
+		"growth":
+			_curriculum_note_event("growth")
+		_:
+			pass
+
+
+func _continue_opening_into_campaign() -> void:
+	## 连续打捞：时间动词出现，不换桌、不另开半场。
+	if not bool(game_state.get("started", false)):
+		if not _player_interaction_ensure_game_started():
+			return
+	var progress := _curriculum_progress()
+	progress["body_done"] = true
+	_curriculum_save(progress)
+	game_state["campaign_from_opening"] = true
+	game_state["unlocked_stage"] = maxi(0, OpeningCampaignCurriculum.campaign_stage(progress))
+	game_state["objective_stage"] = int(game_state.get("unlocked_stage", 0))
+	game_state["stage_entered_turn"] = int(game_state.get("turn", 1))
+	game_state["growth_actions"] = maxi(int(game_state.get("growth_actions", 0)), int((progress.get("counters", {}) as Dictionary).get("growth", 0)))
+	game_state["pending_help"] = true
+	game_state["max_turns"] = maxi(int(game_state.get("max_turns", FitnessGameRules.DEFAULT_MAX_TURNS)), OpeningCampaignCurriculum.MAX_TURNS_FOR_CAMPAIGN)
+	player_desk_mode = "opening"
+	var chapter := _opening_chapter_state().duplicate(true)
+	chapter["body_done"] = true
+	chapter["act"] = 3
+	chapter["line"] = OpeningCampaignCurriculum.desk_line(progress)
+	chapter["banner"] = OpeningCampaignCurriculum.progress_summary(progress)
+	game_state["opening_chapter"] = chapter
+	_game_update_objectives(false)
+	_refresh_game_ui()
+	_refresh_player_interaction_screen_if_visible()
+
+
+func _enter_campaign_from_opening() -> void:
+	## 兼容旧信号：只继续打捞，绝不切主桌面。
+	_continue_opening_into_campaign()
+	player_desk_mode = "opening"
+	_show_player_interaction_screen()
+
+
+func _player_interaction_ensure_opening_test_funds() -> void:
+	var start_funds := 28.0
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_opening_funds_set(start_funds)
+		return
+	var body := individual_defs[population_protagonist_id] as Dictionary
+	if not body.has("energy"):
+		body["energy"] = start_funds
+		individual_defs[population_protagonist_id] = body
+		_opening_funds_set(start_funds)
+		_refresh_game_ui()
+		return
+	# 开局：未播种过则用紧巴起始资金，别一上来太宽裕。
+	if not bool(game_state.get("opening_funds_seeded", false)):
+		body["energy"] = start_funds
+		individual_defs[population_protagonist_id] = body
+		_opening_funds_set(start_funds)
+		game_state["opening_funds_seeded"] = true
+		_refresh_game_ui()
+	else:
+		game_state["opening_funds_seeded"] = true
+		_opening_funds_set(float(body.get("energy", start_funds)))
+
+
+func _on_player_interaction_back_requested() -> void:
+	# 主线只在开局桌面：不把玩家赶回亲缘图/主桌面。
+	if player_desk_mode == "opening":
+		_game_log_event("主线在这张桌上。科技树可从桌面按钮打开；家谱池不是这一局要你去的地方。")
+		_refresh_player_interaction_screen_if_visible()
+		return
+	_show_population_family()
+
+
 func _show_player_interaction_screen() -> void:
-	if population_screen != null:
-		population_screen.visible = false
-	if research_tree_screen != null:
-		research_tree_screen.visible = false
-	if technology_comparison_screen != null:
-		technology_comparison_screen.visible = false
+	_hide_all_player_surfaces()
 	if player_interaction_screen != null:
 		player_interaction_screen.visible = true
+		# set_data 内部会排队延后重建，避免进桌瞬间与其它回调抢栈。
 		player_interaction_screen.set_data(_player_interaction_snapshot())
 
 
 func _show_technology_comparison_screen() -> void:
-	if population_screen != null:
-		population_screen.visible = false
-	if research_tree_screen != null:
-		research_tree_screen.visible = false
-	if player_interaction_screen != null:
-		player_interaction_screen.visible = false
+	_hide_all_player_surfaces()
 	if technology_comparison_screen != null:
 		technology_comparison_screen.visible = true
 		technology_comparison_screen.set_data(_player_interaction_snapshot())
@@ -1698,7 +2426,7 @@ func _technology_comparison_load_state_into_main(state: Dictionary, technology_i
 	game_state["ended"] = false
 	game_state["game_over"] = false
 	game_state["victory"] = false
-	game_state["unlocked_stage"] = 3
+	game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
 	game_state["max_turns"] = maxi(int(game_state.get("max_turns", FitnessGameRules.DEFAULT_MAX_TURNS)), int(game_state.get("turn", 1)) + 120)
 	game_state["npc_acted_turn"] = mini(int(game_state.get("npc_acted_turn", 0)), int(game_state.get("turn", 1)) - 1)
 	game_state["energy"] = _game_player_energy()
@@ -2066,10 +2794,75 @@ func _on_player_interaction_action_requested(action_type: String, target_id: Str
 	if action_type == "research":
 		_show_research_tree_screen()
 		return
+	# 开局桌面：原有动词不走硬门禁；课程负责慢慢打捞。
+	if player_desk_mode == "opening" and action_type in ["work", "growth_fund", "growth", "give", "reproduce", "negotiate", "outsider", "recruit_outsider", "copy_consciousness", "transfer", "research"]:
+		if not bool(game_state.get("started", false)):
+			if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+				_player_interaction_ensure_game_started()
+		var opening_before_act := int(_opening_chapter_state().get("act", 1))
+		var before_beat := int(_curriculum_progress().get("beat_index", 0))
+		match action_type:
+			"work":
+				_player_interaction_do_work()
+				_opening_chapter_note("work")
+			"growth_fund":
+				_player_interaction_do_growth_fund()
+				_opening_chapter_note("growth")
+				_game_note_growth_action()
+			"growth":
+				_player_interaction_do_growth(target_id)
+				_opening_chapter_note("growth")
+				_game_note_growth_action()
+			"give":
+				_player_interaction_do_give(target_id)
+				_curriculum_note_event("give")
+				game_state["pending_help"] = true
+				game_state["tested_help"] = true
+			"reproduce", "negotiate":
+				game_last_created_child_id = ""
+				_player_interaction_do_negotiate(target_id)
+				_curriculum_note_event("reproduce_attempt")
+				game_state["pending_reproduction"] = true
+				if not game_last_created_child_id.is_empty():
+					_curriculum_note_event("reproduce_success")
+					game_state["tested_reproduction"] = true
+			"copy_consciousness":
+				_player_interaction_do_consciousness_copy(target_id)
+				# 开局练习认「尝试」，拒绝也算做过。
+				_curriculum_note_event("copy")
+				if int(game_state.get("continuation_count", 0)) > 0:
+					_curriculum_note_event("continuation", int(game_state.get("continuation_count", 0)))
+			"transfer":
+				_player_interaction_do_consciousness_transfer(target_id)
+				_curriculum_note_event("transfer")
+				if int(game_state.get("continuation_count", 0)) > 0:
+					_curriculum_note_event("continuation", int(game_state.get("continuation_count", 0)))
+			"outsider", "recruit_outsider":
+				_player_interaction_do_recruit_outsider()
+				if bool(game_state.get("tested_outsider", false)):
+					_curriculum_note_event("outsider")
+			"research":
+				_show_research_tree_screen()
+				return
+		var after_beat := int(_curriculum_progress().get("beat_index", 0))
+		if after_beat != before_beat:
+			_refresh_player_interaction_screen_if_visible()
+			return
+		_refresh_opening_or_full_desk(action_type, opening_before_act)
+		return
 	if not _player_interaction_ensure_game_started():
 		_refresh_player_interaction_screen_if_visible()
 		return
+	var opening_before_act2 := int(_opening_chapter_state().get("act", 1))
 	match action_type:
+		"work":
+			_player_interaction_do_work()
+			if player_desk_mode == "opening":
+				_opening_chapter_note("work")
+		"growth_fund":
+			_player_interaction_do_growth_fund()
+			if player_desk_mode == "opening":
+				_opening_chapter_note("growth")
 		"growth":
 			_player_interaction_do_growth(target_id)
 		"give":
@@ -2080,13 +2873,136 @@ func _on_player_interaction_action_requested(action_type: String, target_id: Str
 			_player_interaction_do_consciousness_copy(target_id)
 		"transfer":
 			_player_interaction_do_consciousness_transfer(target_id)
+		"outsider", "recruit_outsider":
+			_game_recruit_outsider()
 		_:
 			_game_log_event("这个操作还没有接入实际效果。")
-	_refresh_player_interaction_screen_if_visible()
+	_refresh_opening_or_full_desk(action_type, opening_before_act2)
+
+
+func _refresh_opening_or_full_desk(action_type: String, before_act: int) -> void:
+	if player_desk_mode != "opening" or player_interaction_screen == null or not player_interaction_screen.visible:
+		_refresh_player_interaction_screen_if_visible()
+		return
+	var chapter := _opening_chapter_state()
+	var after_act := int(chapter.get("act", 1))
+	# 过幕、推进时间、关键打捞事件：整桌重建。同幕轻量刷新。
+	if after_act != before_act or action_type in ["outsider", "recruit_outsider", "reproduce", "negotiate"]:
+		_refresh_player_interaction_screen_if_visible()
+		return
+	var desk_action := action_type
+	if action_type == "growth_fund":
+		desk_action = "growth"
+	if player_interaction_screen.has_method("apply_opening_desk_result"):
+		player_interaction_screen.apply_opening_desk_result(_player_interaction_snapshot(), desk_action)
+	else:
+		_refresh_player_interaction_screen_if_visible()
+
+
+func _on_player_interaction_survival_tick() -> void:
+	if player_desk_mode != "opening":
+		return
+	# 开局生存必须能扣钱：即使还没正式「开始游戏」/没主角，也不能整桌刷新把角标刷回 100。
+	if not bool(game_state.get("started", false)):
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			_player_interaction_ensure_game_started()
+		elif not game_state.has("opening_desk_funds"):
+			_opening_funds_set(FitnessGameRules.DEFAULT_ENERGY)
+	_player_interaction_do_survival_tick()
+	_opening_chapter_note("survival")
+	# 每一圈生存＝过一年；body_done 后计入 next_turn 练习。
+	if bool(game_state.get("started", false)) and not population_protagonist_id.is_empty():
+		_opening_apply_one_year_aging()
+		var body_done := bool(_curriculum_progress().get("body_done", false)) or bool(_opening_chapter_state().get("body_done", false))
+		# 时间拍及之后都记 next_turn，避免「让一年过去」练不出来。
+		var beat_id := OpeningCampaignCurriculum.current_beat_id(_curriculum_progress())
+		var time_idx := OpeningCampaignCurriculum.BEAT_ORDER.find("time_flow")
+		var cur_idx := OpeningCampaignCurriculum.BEAT_ORDER.find(beat_id)
+		if body_done or cur_idx >= time_idx:
+			_curriculum_note_event("next_turn")
+	# 密教式：吸附只轻量刷新资金/年龄，不整桌重建。
+	if player_interaction_screen != null and player_interaction_screen.has_method("apply_survival_absorb_result"):
+		player_interaction_screen.apply_survival_absorb_result(_player_interaction_snapshot())
+	else:
+		_refresh_player_interaction_screen_if_visible()
+
+
+func _opening_apply_one_year_aging() -> void:
+	## 开局桌面专用：每一圈生存只推进一年，始终生效，不依赖完整回合结算。
+	var allocation := _game_sync_allocations()
+	var deaths: Array[String] = []
+	for key in individual_defs.keys():
+		var iid := str(key)
+		var info := FitnessGameRules.ensure_member_state(individual_defs[iid] as Dictionary)
+		if not bool(info.get("alive", true)):
+			individual_defs[iid] = info
+			continue
+		var own_inbreeding := _game_member_own_inbreeding(iid)
+		var member_survival_allocation := allocation.y if iid == population_protagonist_id else 35.0
+		var resource_shortfall := float(info.get("resource_shortfall", 0.0))
+		info["age"] = int(info.get("age", 0)) + 1
+		var survival_probability := _game_yearly_survival_probability(info, own_inbreeding, member_survival_allocation)
+		# 开局主线：主角暂免随机猝死，避免半成品被 RNG 直接判负。
+		if player_desk_mode == "opening" and iid == population_protagonist_id:
+			survival_probability = 1.0
+		if randf() > survival_probability:
+			info["alive"] = false
+			info["health"] = 0.0
+			deaths.append(str(info.get("name", iid)))
+		else:
+			var maintenance := _game_health_maintenance_loss(own_inbreeding)
+			info["health"] = clampf(
+				float(info.get("health", 1.0)) - maintenance - resource_shortfall * 0.055 + member_survival_allocation * 0.0012,
+				0.05,
+				1.0
+			)
+		individual_defs[iid] = info
+	game_state["turn"] = int(game_state.get("turn", 1)) + 1
+	if deaths.is_empty():
+		_game_log_event("过了一年。")
+	else:
+		_game_log_event("过了一年；%s 去世了。" % ", ".join(PackedStringArray(deaths)))
+	_game_check_end_conditions()
+
+
+func _opening_desk_years_from_survival() -> void:
+	# 兼容旧调用：改为轻量加岁。
+	_opening_apply_one_year_aging()
+	_curriculum_note_event("next_turn")
+	if player_interaction_screen != null and player_interaction_screen.visible:
+		if player_interaction_screen.has_method("apply_survival_absorb_result"):
+			player_interaction_screen.apply_survival_absorb_result(_player_interaction_snapshot())
+		else:
+			_refresh_player_interaction_screen_if_visible()
+
+
+func _on_player_desk_pause_changed(paused: bool) -> void:
+	game_auto_demo_paused = paused
+	if game_auto_pause_btn != null:
+		game_auto_pause_btn.text = "继续" if game_auto_demo_paused else "暂停"
+		game_auto_pause_btn.queue_redraw()
+
+
+func _on_player_desk_speed_changed(speed: float) -> void:
+	game_auto_demo_speed = speed
+	var speeds: Array[float] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
+	var best := 1
+	var best_diff := absf(speeds[1] - speed)
+	for i in range(speeds.size()):
+		var diff := absf(speeds[i] - speed)
+		if diff < best_diff:
+			best_diff = diff
+			best = i
+	if game_auto_demo_speed_slider != null:
+		game_auto_demo_speed_slider.set_value_no_signal(float(best))
+	_game_update_auto_demo_speed_label()
 
 
 func _on_player_interaction_research_action_requested(technology_id: String) -> void:
 	_player_interaction_research_technology(technology_id)
+	if player_desk_mode == "opening":
+		_curriculum_note_event("research_cycle")
+		game_state["viewed_fitness"] = true
 	_refresh_player_interaction_screen_if_visible()
 
 
@@ -2097,8 +3013,20 @@ func _player_interaction_research_technology(technology_id: String) -> void:
 	if research_active_effect_ids.has(technology_id):
 		_game_log_event("%s 已经研究完成。" % _research_technology_name(technology_id))
 		return
-	if not _research_visible_technology_ids().has(technology_id) and not research_show_all_nodes:
-		_game_log_event("%s 还没有达到可见/可研究条件。" % _research_technology_name(technology_id))
+	var researched := _researched_technology_ids()
+	if not ResearchUnlockRegistry.prerequisites_satisfied(technology_id, researched) and not research_show_all_nodes:
+		var missing: Array[String] = []
+		for pid in ResearchUnlockRegistry.direct_prerequisites(technology_id):
+			if not researched.has(pid):
+				missing.append(_research_technology_name(pid))
+		_desk_set_result("「%s」还不能投入。%s" % [
+			_research_technology_name(technology_id),
+			ResearchStoryArchive.condition(technology_id),
+		])
+		_game_log_event("科技未开放：%s（%s）" % [
+			_research_technology_name(technology_id),
+			"、".join(PackedStringArray(missing)) if not missing.is_empty() else "前置未完成",
+		])
 		return
 	if not _player_interaction_ensure_game_started():
 		return
@@ -2106,11 +3034,21 @@ func _player_interaction_research_technology(technology_id: String) -> void:
 		_game_log_event("需要先选择主角，才能投入资源研究。")
 		return
 	var cost := ResearchUnlockRegistry.research_period_cost(technology_id)
+	if player_desk_mode == "opening":
+		# 开局科研不靠攒大钱；周期费用大幅压低，仍从生活费/身体账本扣。
+		cost = maxf(0.0, cost * 0.35)
 	var required_cycles := ResearchUnlockRegistry.required_cycles()
 	var previous_cycles := clampi(int(research_progress_cycles.get(technology_id, 0)), 0, required_cycles)
 	var body := individual_defs[population_protagonist_id] as Dictionary
 	var energy := float(body.get("energy", 0.0))
-	body["energy"] = energy - cost
+	if player_desk_mode == "opening":
+		energy = _opening_funds_get()
+		var after_funds := energy - cost
+		_opening_funds_set(after_funds)
+		energy = after_funds
+		body["energy"] = energy
+	else:
+		body["energy"] = energy - cost
 	individual_defs[population_protagonist_id] = body
 	game_state["energy"] = _game_player_energy()
 	var next_cycles := mini(required_cycles, previous_cycles + 1)
@@ -2122,24 +3060,15 @@ func _player_interaction_research_technology(technology_id: String) -> void:
 		_refresh_research_effect_toggle_buttons()
 		_refresh_game_ui()
 		_refresh_population_tree_ui()
-		_game_log_event("研究完成：%s，完成 %d/%d 周期；本周期消耗 %s，资源从 %s 变为 %s。%s" % [
-			_research_technology_name(technology_id),
-			next_cycles,
-			required_cycles,
-			FitnessGameRules.format_number(cost),
-			FitnessGameRules.format_number(energy),
-			FitnessGameRules.format_number(_game_player_energy()),
-			ResearchUnlockRegistry.effect_description(technology_id),
-		])
+		_game_log_event(ResearchStoryArchive.completion_banner(technology_id))
+		if player_desk_mode == "opening":
+			_desk_set_result(ResearchStoryArchive.completion_banner(technology_id))
+		# 完成后刷桌，让新解锁的下游科技卡出现。
+		_refresh_player_interaction_screen_if_visible()
 	else:
-		_game_log_event("研究推进：%s，进度 %d/%d；本周期消耗 %s，资源从 %s 变为 %s。还需要继续投入。" % [
-			_research_technology_name(technology_id),
-			next_cycles,
-			required_cycles,
-			FitnessGameRules.format_number(cost),
-			FitnessGameRules.format_number(energy),
-			FitnessGameRules.format_number(_game_player_energy()),
-		])
+		_game_log_event(ResearchStoryArchive.progress_banner(technology_id, next_cycles, required_cycles))
+		if player_desk_mode == "opening":
+			_desk_set_result(ResearchStoryArchive.progress_banner(technology_id, next_cycles, required_cycles))
 	_refresh_research_explanation()
 	_save_population_state_to_disk()
 
@@ -2154,7 +3083,104 @@ func _player_interaction_ensure_game_started() -> bool:
 	return bool(game_state.get("started", false))
 
 
+func _player_interaction_do_work() -> void:
+	if player_desk_mode == "opening":
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			var body := individual_defs[population_protagonist_id] as Dictionary
+			if not bool(body.get("alive", true)):
+				_game_log_event("身体已死，零工也做不了。")
+				return
+		var gain := PlayerInteractionScreen.OPENING_WORK_GAIN
+		var now := _opening_funds_add(gain)
+		_game_log_event("零工换来资金 %s。资金现在是 %s。" % [
+			FitnessGameRules.format_number(gain),
+			FitnessGameRules.format_number(now),
+		])
+		_refresh_game_ui()
+		return
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_game_log_event("需要先选择主角。")
+		return
+	_game_gather_resources()
+
+
+func _player_interaction_do_growth_fund() -> void:
+	if player_desk_mode == "opening":
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			var body := individual_defs[population_protagonist_id] as Dictionary
+			if not bool(body.get("alive", true)):
+				_desk_set_result("身体已死，无法生长。")
+				return
+		var treatment_cost := PlayerInteractionScreen.OPENING_GROWTH_COST
+		var now := _opening_funds_add(-treatment_cost)
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			var body2 := individual_defs[population_protagonist_id] as Dictionary
+			body2["health"] = clampf(float(body2.get("health", 1.0)) + 0.10, 0.0, 1.0)
+			body2["fertility"] = clampf(float(body2.get("fertility", 1.0)) + 0.10, 0.0, 1.0)
+			individual_defs[population_protagonist_id] = body2
+			_desk_set_result("生长完成：身体更壮了。生活费略减，现在 %s。" % FitnessGameRules.format_number(now))
+		else:
+			_desk_set_result("生长完成。生活费现在是 %s。" % FitnessGameRules.format_number(now))
+		_refresh_population_tree_ui()
+		_refresh_game_ui()
+		return
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_game_log_event("需要先选择主角。")
+		return
+	var body3 := individual_defs[population_protagonist_id] as Dictionary
+	if not bool(body3.get("alive", true)):
+		_game_log_event("身体已死，资金喂不回去。")
+		return
+	var treatment_cost2 := _game_help_energy_cost()
+	var energy := float(body3.get("energy", 0.0))
+	if energy < treatment_cost2 and not game_allow_negative_resource_spend_for_current_action:
+		_game_log_event("资金不够。")
+		return
+	_game_treat_self()
+
+
+func _player_interaction_do_survival_tick() -> void:
+	# 开局生存：轻量取生活费；核心压力在身体与时间，不在攒钱。
+	var cost := PlayerInteractionScreen.OPENING_SURVIVAL_COST
+	var before := _opening_funds_get()
+	var after := before - cost
+	_opening_funds_set(after)
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_game_log_event("生存吸取 %s → 现在 %s。" % [
+			FitnessGameRules.format_number(cost),
+			FitnessGameRules.format_number(after),
+		])
+		_refresh_game_ui()
+		return
+	var body := individual_defs[population_protagonist_id] as Dictionary
+	if not bool(body.get("alive", true)):
+		_game_log_event("生存仍在计时，但身体已经不在了。生活费现在是 %s。" % FitnessGameRules.format_number(after))
+		_refresh_game_ui()
+		return
+	var shortfall := 0.0 if before >= cost else clampf((cost - maxf(before, 0.0)) / maxf(0.001, cost), 0.0, 1.0)
+	if shortfall > 0.0 or after < 0.0:
+		var health_before := float(body.get("health", 1.0))
+		var hurt := maxf(shortfall, 0.25 if after < 0.0 else 0.0)
+		body["health"] = clampf(health_before - hurt * 0.08, 0.05, 1.0)
+		individual_defs[population_protagonist_id] = body
+		_game_log_event("生存吸取 %s → 现在 %s。不够/为负，身体受损：健康 %s%% → %s%%。" % [
+			FitnessGameRules.format_number(cost),
+			FitnessGameRules.format_number(after),
+			FitnessGameRules.format_number(health_before * 100.0),
+			FitnessGameRules.format_number(float(body.get("health", 1.0)) * 100.0),
+		])
+	else:
+		_game_log_event("生存吸取 %s。还剩 %s。" % [
+			FitnessGameRules.format_number(cost),
+			FitnessGameRules.format_number(after),
+		])
+	_refresh_game_ui()
+
+
 func _player_interaction_do_growth(target_id: String) -> void:
+	if player_desk_mode == "opening":
+		_player_interaction_do_opening_body_growth(target_id)
+		return
 	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
 		_game_log_event("需要先选择主角。")
 		return
@@ -2171,6 +3197,34 @@ func _player_interaction_do_growth(target_id: String) -> void:
 	_game_help_selected_member()
 
 
+func _player_interaction_do_opening_body_growth(target_id: String) -> void:
+	## 开局生长主路径：拖身体进槽，不靠大笔资金。
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_desk_set_result("需要先有身体。")
+		return
+	var tid := target_id
+	if tid.is_empty() or not individual_defs.has(tid):
+		tid = population_protagonist_id
+	var body := individual_defs[tid] as Dictionary
+	if not bool(body.get("alive", true)):
+		_desk_set_result("对方已不在，无法生长。")
+		return
+	body["health"] = clampf(float(body.get("health", 1.0)) + 0.12, 0.0, 1.0)
+	body["fertility"] = clampf(float(body.get("fertility", 1.0)) + 0.12, 0.0, 1.0)
+	individual_defs[tid] = body
+	# growth_actions 由外层 _game_note_growth_action 计数。
+	var effort_preview := _opening_growth_effort() + 1
+	if tid == population_protagonist_id:
+		_desk_set_result("生长完成：你更壮、更适于生育了（生长努力将达 %d）。" % effort_preview)
+	else:
+		_desk_set_result("生长完成：%s 更壮了（生长努力将达 %d）。" % [
+			str(body.get("name", tid)),
+			effort_preview,
+		])
+	_refresh_population_tree_ui()
+	_refresh_game_ui()
+
+
 func _player_interaction_do_give(target_id: String) -> void:
 	if target_id.is_empty() or not individual_defs.has(target_id):
 		_game_log_event("先选择一个可帮助的对象。")
@@ -2181,10 +3235,15 @@ func _player_interaction_do_give(target_id: String) -> void:
 
 func _player_interaction_do_negotiate(target_id: String) -> void:
 	if target_id.is_empty() or not individual_defs.has(target_id):
+		_desk_set_result("先把一张可婚配对象卡拖进【生殖】。")
 		_game_log_event("先选择一个婚配候选。")
 		return
 	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_desk_set_result("需要先有身体。")
 		_game_log_event("需要先选择主角。")
+		return
+	if player_desk_mode == "opening":
+		_player_interaction_do_opening_reproduce(target_id)
 		return
 	# 指定繁殖双方是桌面操作必需；强开阶段/补预算/负资源/强制成功仅验收作弊开启时可用。
 	if game_acceptance_cheat_enabled:
@@ -2201,6 +3260,231 @@ func _player_interaction_do_negotiate(target_id: String) -> void:
 	population_selected_id = game_last_created_child_id if not game_last_created_child_id.is_empty() and individual_defs.has(game_last_created_child_id) else target_id
 	_refresh_population_editor_options()
 	_refresh_game_mate_options()
+
+
+func _opening_recruit_outsider_cost() -> float:
+	# 开局：招募几乎不靠攒钱；环境适应再减半。
+	var cost := PlayerInteractionScreen.OPENING_RECRUIT_COST
+	if _research_has_technology("tech_environmental_adaptation"):
+		cost *= 0.5
+	return cost
+
+
+func _opening_reproduce_cost() -> float:
+	# 生殖几乎不耗资金；门槛改看生长努力。
+	var cost := PlayerInteractionScreen.OPENING_REPRODUCE_COST
+	if _research_has_technology("tech_embryo_craft"):
+		cost *= 0.5
+	if _research_has_technology("tech_external_gestation"):
+		cost *= 0.5
+	return cost
+
+
+func _opening_growth_effort() -> int:
+	return maxi(0, int(game_state.get("growth_actions", 0)))
+
+
+func _desk_set_result(text: String) -> void:
+	game_state["desk_result"] = text
+	_game_log_event(text)
+
+
+func _player_interaction_do_recruit_outsider() -> void:
+	## 开局桌面招募：花资金找合适对象（低亲缘），不走阶段 6 门禁。
+	if player_desk_mode != "opening":
+		_game_recruit_outsider()
+		return
+	if not bool(game_state.get("started", false)):
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			_player_interaction_ensure_game_started()
+	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
+		_desk_set_result("需要先有身体，才能招募对象。")
+		return
+	var cost := _opening_recruit_outsider_cost()
+	var funds := _opening_funds_get()
+	if funds + 0.0001 < cost and not game_acceptance_cheat_enabled:
+		_desk_set_result("生活费不够招募（需要 %s，当前 %s）。偶尔【工作】补一点即可。" % [
+			FitnessGameRules.format_number(cost),
+			FitnessGameRules.format_number(funds),
+		])
+		return
+	_opening_funds_add(-cost)
+	var iid := _next_individual_id()
+	if iid.is_empty():
+		_opening_funds_add(cost)
+		_desk_set_result("招募失败：无法分配个体编号。")
+		return
+	var protagonist := individual_defs[population_protagonist_id] as Dictionary
+	var outsider_generation := maxi(1, int(protagonist.get("generation", 1)))
+	var order := 1
+	for item in individual_defs.values():
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var info := item as Dictionary
+		if int(info.get("generation", 1)) == outsider_generation:
+			order = maxi(order, int(info.get("order", 1)) + 1)
+	var outsider_sex := "F"
+	var protagonist_sex := str(protagonist.get("sex", "U"))
+	if protagonist_sex == "F":
+		outsider_sex = "M"
+	elif protagonist_sex == "M":
+		outsider_sex = "F"
+	else:
+		outsider_sex = "F" if randi() % 2 == 0 else "M"
+	var reference_age := int(protagonist.get("age", 24))
+	var body_profile := FitnessGameRules.random_independent_body_profile()
+	# 开局招募必须可婚配上桌：年龄锁在生育窗口，避免 49+ 被候选过滤掉。
+	var recruit_age := FitnessGameRules.random_outsider_age(reference_age)
+	recruit_age = clampi(recruit_age, 18, 42)
+	var outsider := {
+		"id": iid,
+		"name": "对象%d" % order,
+		"sex": outsider_sex,
+		"generation": outsider_generation,
+		"order": order,
+		"father": "",
+		"mother": "",
+		"x": 300.0 + float(order) * 380.0,
+		"y": _population_generation_row_y(outsider_generation),
+		"age": recruit_age,
+		"is_outsider": true,
+		"population_origin": "introduced",
+		"health": float(body_profile.get("health", 1.0)),
+		"alive": true,
+		"fertility": float(body_profile.get("fertility", 1.0)),
+		"energy": float(body_profile.get("energy", 60.0)),
+		"born_turn": int(game_state.get("turn", 1)),
+		"own_inbreeding": 0.0,
+		"strategy_gene": body_profile.get("strategy_gene", FitnessGameRules.random_strategy_gene()),
+	}
+	individual_defs[iid] = FitnessGameRules.ensure_member_state(outsider)
+	game_member_inbreeding_dirty = true
+	game_state["pending_outsider"] = true
+	game_state["tested_outsider"] = true
+	game_state["last_recruited_id"] = iid
+	population_selected_id = iid
+	_desk_set_result("招募成功：%s（%d岁）花费 %s。拖进【生殖】尝试生育。" % [
+		str(outsider.get("name", iid)),
+		int(outsider.get("age", 0)),
+		FitnessGameRules.format_number(cost),
+	])
+	# 不同步拆桌面 / 排布亲缘树：留给延后刷新，避免点槽闪退。
+	_opening_defer_population_side_effects()
+
+
+func _player_interaction_do_opening_reproduce(target_id: String) -> void:
+	game_last_created_child_id = ""
+	var actor_id := population_protagonist_id
+	if actor_id.is_empty() or not individual_defs.has(actor_id) or not individual_defs.has(target_id):
+		_desk_set_result("缺少有效的身体或对象。")
+		return
+	var actor := individual_defs[actor_id] as Dictionary
+	var mate := individual_defs[target_id] as Dictionary
+	if not bool(actor.get("alive", true)):
+		_desk_set_result("身体已死，无法生殖。")
+		return
+	if not bool(mate.get("alive", true)):
+		_desk_set_result("对象已不在，无法生殖。")
+		return
+	if not _game_reproductive_age_with_research(actor):
+		_desk_set_result("你还没到生育年龄（或已过）。先过几年。")
+		return
+	if not _game_reproductive_age_with_research(mate):
+		_desk_set_result("%s 还不在生育年龄。" % str(mate.get("name", "对象")))
+		return
+	var actor_sex := str(actor.get("sex", "U"))
+	var mate_sex := str(mate.get("sex", "U"))
+	if actor_sex != "U" and mate_sex != "U" and actor_sex == mate_sex:
+		_desk_set_result("同性不能这样生殖。去【招募对象】找合适的人。")
+		return
+	# 门槛：生长努力，不是攒钱。
+	var growth_effort := _opening_growth_effort()
+	var actor_health := float(actor.get("health", 1.0))
+	var actor_fertility := float(actor.get("fertility", 1.0))
+	if growth_effort < 2 and not game_acceptance_cheat_enabled:
+		_desk_set_result("身体还不够。先【生长】至少两次（当前 %d），再生殖。" % growth_effort)
+		return
+	if (actor_health < 0.45 or actor_fertility < 0.25) and not game_acceptance_cheat_enabled:
+		_desk_set_result("身体太弱，不便生育。再【生长】把身体养壮。")
+		return
+	var consent := _game_mate_reproduction_consent(actor_id, target_id)
+	if not bool(consent.get("ok", false)):
+		_desk_set_result(str(consent.get("reason", "对方拒绝配合。")))
+		return
+	var cost := _opening_reproduce_cost()
+	var funds := _opening_funds_get()
+	if funds + 0.0001 < cost and not game_acceptance_cheat_enabled:
+		_desk_set_result("生活费略紧（需要 %s）。偶尔【工作】即可，重点仍是生长与对象。" % FitnessGameRules.format_number(cost))
+		return
+	var matrix := _game_decision_relationship_matrix()
+	var pair_r := _game_decision_relationship_get(matrix, actor_id, target_id)
+	var child_inbreeding := pair_r * 0.5
+	var allocation := _game_sync_allocations()
+	var probability := _game_reproduction_probability(actor, mate, child_inbreeding, float(allocation.z))
+	# 开局略抬一点成功率；生长努力越高越稳；近亲仍更难。
+	var effort_bonus := clampf(0.08 + float(growth_effort) * 0.03, 0.08, 0.28)
+	if pair_r <= 0.08:
+		probability = clampf(probability * 1.35 + effort_bonus, 0.08, 0.95)
+	else:
+		probability = clampf(probability * 0.85 + effort_bonus * 0.5, 0.04, 0.78)
+	_opening_funds_add(-cost)
+	game_state["pending_reproduction"] = true
+	var force_ok := game_acceptance_cheat_enabled
+	# 开局首次成功保底，避免 RNG 卡死主线。
+	if not force_ok and player_desk_mode == "opening" and not bool(game_state.get("opening_first_birth_done", false)):
+		force_ok = true
+	if not force_ok and randf() > probability:
+		_desk_set_result("婚配失败：没有子代（成功率 %s%%）。继续【生长】或换对象再试。" % [
+			FitnessGameRules.format_number(probability * 100.0),
+		])
+		return
+	if player_desk_mode == "opening":
+		game_state["opening_first_birth_done"] = true
+	var roles := _population_pair_roles(actor_id, target_id)
+	var father_id := str(roles.get("father", ""))
+	var mother_id := str(roles.get("mother", ""))
+	var generation := maxi(int(actor.get("generation", 1)), int(mate.get("generation", 1))) + 1
+	var order := 1
+	for item in individual_defs.values():
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var other := item as Dictionary
+		if int(other.get("generation", 1)) == generation:
+			order = maxi(order, int(other.get("order", 1)) + 1)
+	var iid := _next_individual_id()
+	if iid.is_empty():
+		_opening_funds_add(cost)
+		_desk_set_result("生殖失败：无法分配子代编号。")
+		return
+	var birth_profile := _game_inherited_birth_body_profile(actor, mate, child_inbreeding)
+	var child := {
+		"id": iid,
+		"name": _population_default_name(generation, order),
+		"sex": "M" if randi() % 2 == 0 else "F",
+		"generation": generation,
+		"order": order,
+		"father": father_id,
+		"mother": mother_id,
+		"x": (float(actor.get("x", 500.0)) + float(mate.get("x", 800.0))) * 0.5,
+		"y": _population_generation_row_y(generation),
+		"age": 0,
+		"health": float(birth_profile.get("health", 0.9)),
+		"alive": true,
+		"fertility": float(birth_profile.get("fertility", 0.2)),
+		"energy": float(birth_profile.get("energy", 20.0)),
+		"born_turn": int(game_state.get("turn", 1)),
+		"own_inbreeding": child_inbreeding,
+		"strategy_gene": birth_profile.get("strategy_gene", FitnessGameRules.random_strategy_gene()),
+	}
+	individual_defs[iid] = FitnessGameRules.ensure_member_state(child, 0)
+	game_last_created_child_id = iid
+	game_member_inbreeding_dirty = true
+	population_selected_id = iid
+	_desk_set_result("生殖成功：%s 出生了（花费 %s）。子代卡已放上桌。" % [
+		str(child.get("name", iid)),
+		FitnessGameRules.format_number(cost),
+	])
+	_opening_defer_population_side_effects()
 
 
 func _player_interaction_prepare_test_budget(action_cost: int, energy_cost: float) -> void:
@@ -2223,6 +3507,11 @@ func _player_interaction_do_consciousness_copy(target_id: String) -> void:
 	if target_id.is_empty() or not individual_defs.has(target_id):
 		_game_log_event("先选择一个意识复制受体。")
 		return
+	if player_desk_mode == "opening":
+		game_consciousness_enabled = true
+		if int(game_state.get("unlocked_stage", 0)) < 7:
+			game_state["unlocked_stage"] = 7
+			game_state["objective_stage"] = 7
 	if not _game_action_type_unlocked("copy_consciousness"):
 		_game_log_event("意识复制尚未解锁。")
 		return
@@ -2238,6 +3527,11 @@ func _player_interaction_do_consciousness_transfer(target_id: String) -> void:
 	if target_id.is_empty() or not individual_defs.has(target_id):
 		_game_log_event("先选择一个意识迁移受体。")
 		return
+	if player_desk_mode == "opening":
+		game_consciousness_enabled = true
+		if int(game_state.get("unlocked_stage", 0)) < 7:
+			game_state["unlocked_stage"] = 7
+			game_state["objective_stage"] = 7
 	if not _game_action_type_unlocked("transfer"):
 		_game_log_event("意识迁移尚未解锁。")
 		return
@@ -2264,8 +3558,57 @@ func _player_interaction_select_mate(target_id: String) -> bool:
 
 
 func _refresh_player_interaction_screen_if_visible() -> void:
-	if player_interaction_screen != null and player_interaction_screen.visible:
-		player_interaction_screen.set_data(_player_interaction_snapshot())
+	## 桌面动作会同步毁掉正在点的按钮节点 → 闪退。统一延后一帧再重建。
+	if player_interaction_screen == null or not is_instance_valid(player_interaction_screen):
+		return
+	if not player_interaction_screen.visible:
+		return
+	if player_desk_refresh_queued:
+		return
+	player_desk_refresh_queued = true
+	call_deferred("_deferred_refresh_player_interaction_screen")
+
+
+func _deferred_refresh_player_interaction_screen() -> void:
+	player_desk_refresh_queued = false
+	if player_interaction_screen == null or not is_instance_valid(player_interaction_screen):
+		return
+	if not player_interaction_screen.visible:
+		return
+	player_interaction_screen.set_data(_player_interaction_snapshot())
+
+
+func _opening_defer_population_side_effects() -> void:
+	## 开局桌面改人口后，亲缘树重排延后；成功生育时绝不能同步拆树。
+	if player_desk_mode != "opening":
+		return
+	call_deferred("_opening_defer_population_side_effects_again")
+
+
+func _opening_defer_population_side_effects_again() -> void:
+	if player_desk_mode != "opening":
+		return
+	call_deferred("_opening_apply_population_side_effects")
+
+
+func _opening_apply_population_side_effects() -> void:
+	if player_desk_mode != "opening":
+		return
+	# 开局主线在桌上：不要重排/重建亲缘树（新生子代挂父母时，这里曾闪退）。
+	# 数据已写入 individual_defs；回池子再排树即可。
+	game_member_inbreeding_dirty = true
+	if game_energy_lbl != null:
+		game_energy_lbl.text = "资金：%s" % FitnessGameRules.format_number(_game_player_energy())
+	if game_selected_member_lbl != null and not population_selected_id.is_empty() and individual_defs.has(population_selected_id):
+		var selected := individual_defs[population_selected_id] as Dictionary
+		game_selected_member_lbl.text = "选中：%s｜%d岁｜资源%s｜健康%s%%｜生育%s%%｜%s" % [
+			str(selected.get("name", population_selected_id)),
+			int(selected.get("age", 0)),
+			FitnessGameRules.format_number(float(selected.get("energy", 0.0))),
+			FitnessGameRules.format_number(float(selected.get("health", 1.0)) * 100.0),
+			FitnessGameRules.format_number(float(selected.get("fertility", 1.0)) * 100.0),
+			"存活" if bool(selected.get("alive", true)) else "死亡",
+		]
 
 
 func _player_interaction_snapshot() -> Dictionary:
@@ -2283,6 +3626,32 @@ func _player_interaction_snapshot() -> Dictionary:
 	var children := _player_interaction_children(members)
 	var candidates := _player_interaction_mate_candidates(members)
 	var controlled := _player_interaction_controlled_members(members)
+	var opening_state := _opening_chapter_state().duplicate(true)
+	var progress := _curriculum_progress()
+	if progress.is_empty() or not game_state.has("curriculum"):
+		progress = OpeningCampaignCurriculum.default_progress()
+		_curriculum_save(progress)
+	_announce_newly_needed_views(progress)
+	var body_done := bool(progress.get("body_done", false)) or bool(opening_state.get("body_done", false)) or bool(game_state.get("campaign_from_opening", false))
+	var dredge := OpeningCampaignCurriculum.dredge_flags(progress)
+	# 兼容旧存档：课程未写 body_done 但章节已结束时，用战役打捞补元素（不含推进按钮）
+	if body_done and not bool(dredge.get("give", false)) and int(game_state.get("unlocked_stage", 0)) >= 1:
+		dredge = CampaignSpine.dredge_flags(
+			int(opening_state.get("act", 1)),
+			true,
+			int(game_state.get("unlocked_stage", 0)),
+			bool(game_state.get("victory", false))
+		)
+	dredge["next_turn"] = false
+	# 有亲生子女时强制显示子代卡，避免「生了但不在桌上」。
+	if not children.is_empty():
+		dredge["child_cards"] = true
+	# 有可婚配对象时强制显示婚配卡，避免「招募了但不在桌上」。
+	if not candidates.is_empty():
+		dredge["mate_card"] = true
+	opening_state["line"] = OpeningCampaignCurriculum.desk_line(progress)
+	opening_state["banner"] = OpeningCampaignCurriculum.progress_summary(progress)
+	opening_state["body_done"] = body_done
 	return {
 		"protagonist_id": population_protagonist_id,
 		"selected_id": population_selected_id,
@@ -2301,7 +3670,254 @@ func _player_interaction_snapshot() -> Dictionary:
 		"gene_shares_enabled": game_gene_shares_enabled,
 		"consciousness_enabled": game_consciousness_enabled,
 		"acceptance_cheat_enabled": game_acceptance_cheat_enabled,
+		"desk_mode": player_desk_mode,
+		"desk_paused": game_auto_demo_paused,
+		"desk_speed": game_auto_demo_speed,
+		"opening_funds": _opening_funds_get() if player_desk_mode == "opening" else (
+			_game_player_energy() if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id) else FitnessGameRules.DEFAULT_ENERGY
+		),
+		"opening_chapter": opening_state,
+		"curriculum": progress,
+		"dredge": dredge,
+		"desk_view_modes": desk_view_modes.duplicate(true),
+		"desk_view_unlocks": _desk_view_unlock_flags(progress, body_done),
+		"task_list": OpeningCampaignCurriculum.task_list_entries(),
+		"desk_result": str(game_state.get("desk_result", "")),
+		"opening_recruit_cost": _opening_recruit_outsider_cost(),
+		"opening_reproduce_cost": _opening_reproduce_cost(),
 	}
+
+
+func _desk_view_unlock_flags(progress: Dictionary, _body_done: bool) -> Dictionary:
+	## 桌面视角：开幕「需要」解锁 OR 科技研究完成。
+	var researched := _researched_technology_ids()
+	var need_flags := OpeningCampaignCurriculum.views_unlocked_by_need(progress)
+	var flags: Dictionary = {}
+	for mode in ResearchUnlockRegistry.VIEW_ORDER_EARLY_TO_LATE:
+		flags[mode] = ResearchUnlockRegistry.can_use_view_with_need(mode, researched, need_flags)
+	return flags
+
+
+func _announce_newly_needed_views(progress: Dictionary) -> void:
+	## 新拍带来的需要视角：首次出现时横幅提示，并默认点开一次，让数字立刻写上卡。
+	var announced: Dictionary = (game_state.get("announced_view_unlocks", {}) as Dictionary).duplicate(true)
+	var lines: PackedStringArray = []
+	var revealed: Array[String] = []
+	for mode in OpeningCampaignCurriculum.newly_needed_views(progress):
+		if bool(announced.get(mode, false)):
+			continue
+		if not OpeningCampaignCurriculum.view_unlocked_by_need(mode, progress):
+			continue
+		announced[mode] = true
+		desk_view_modes[mode] = true
+		revealed.append(mode)
+		lines.append(OpeningCampaignCurriculum.view_need_reveal_line(mode))
+		if mode == "fitness":
+			game_state["viewed_fitness"] = true
+		if mode == "own_inbreeding":
+			game_state["viewed_inbreeding"] = true
+		if mode == "own_consciousness" or mode == "all_consciousness":
+			game_consciousness_enabled = true
+	game_state["announced_view_unlocks"] = announced
+	if lines.is_empty():
+		return
+	var joined := " ".join(lines)
+	game_state["desk_result"] = joined
+	_game_log_event(joined)
+	# 延后记练习：避免在 snapshot 里递归刷新。
+	call_deferred("_note_revealed_view_practices", revealed)
+
+
+func _note_revealed_view_practices(modes: Array[String]) -> void:
+	for mode in modes:
+		_curriculum_note_event("view_%s" % mode)
+
+
+func _seed_announced_views_before_current_beat(progress: Dictionary) -> void:
+	## 任务跳转：更早拍已解锁的视角视为已提示过，只让当前拍的新视角弹横幅。
+	var announced: Dictionary = {}
+	var beat_idx := clampi(int(progress.get("beat_index", 0)), 0, OpeningCampaignCurriculum.BEAT_ORDER.size() - 1)
+	for i in range(beat_idx):
+		var beat_id := OpeningCampaignCurriculum.BEAT_ORDER[i]
+		for mode in OpeningCampaignCurriculum.VIEW_NEED_BY_BEAT.get(beat_id, []) as Array:
+			announced[str(mode)] = true
+	game_state["announced_view_unlocks"] = announced
+
+
+func _on_desk_view_toggled(mode: String) -> void:
+	# 桌面侧已翻转开关；这里只同步，避免再 toggle 一次。
+	if player_interaction_screen != null:
+		desk_view_modes = player_interaction_screen.desk_view_modes.duplicate(true)
+	elif desk_view_modes.has(mode):
+		desk_view_modes.erase(mode)
+	else:
+		desk_view_modes[mode] = true
+	if mode == "fitness":
+		game_state["viewed_fitness"] = true
+	if mode == "own_inbreeding":
+		game_state["viewed_inbreeding"] = true
+	# 点开（开启）视角时记入课程练习。
+	if bool(desk_view_modes.get(mode, false)):
+		_curriculum_note_event("view_%s" % mode)
+
+
+func _on_opening_task_jump_requested(beat_id: String) -> void:
+	if player_desk_mode != "opening":
+		player_desk_mode = "opening"
+	# 任务列表按钮点击栈里同步拆桌会闪退。
+	call_deferred("_load_opening_task_scenario", str(beat_id))
+
+
+func _load_opening_task_scenario(beat_id: String) -> void:
+	if OpeningCampaignCurriculum.BEAT_ORDER.find(beat_id) < 0:
+		_game_log_event("未知任务：%s" % beat_id)
+		return
+	curriculum_celebrate_busy = false
+	if player_interaction_screen != null and player_interaction_screen.has_method("cancel_practice_celebrate"):
+		player_interaction_screen.cancel_practice_celebrate()
+	_set_acceptance_cheat_enabled(false, false)
+	_opening_build_standard_cast(beat_id)
+	var progress := OpeningCampaignCurriculum.progress_jumped_to_beat(beat_id)
+	_curriculum_save(progress)
+	# 生长努力门槛跟课程计数对齐，避免跳到生殖拍却被挡。
+	game_state["growth_actions"] = maxi(
+		int(game_state.get("growth_actions", 0)),
+		int((progress.get("counters", {}) as Dictionary).get("growth", 0))
+	)
+	game_state["started"] = true
+	game_state["ended"] = false
+	game_state["game_over"] = false
+	game_state["victory"] = false
+	game_state["campaign_from_opening"] = bool(progress.get("body_done", false))
+	game_state["opening_funds_seeded"] = true
+	game_state["max_turns"] = maxi(int(game_state.get("max_turns", FitnessGameRules.DEFAULT_MAX_TURNS)), OpeningCampaignCurriculum.MAX_TURNS_FOR_CAMPAIGN)
+	game_state["stage_entered_turn"] = int(game_state.get("turn", 1))
+	_opening_grant_techs_for_beat(beat_id)
+	_seed_announced_views_before_current_beat(progress)
+	if OpeningCampaignCurriculum.view_unlocked_by_need("fitness", progress) or ResearchUnlockRegistry.can_use_view("fitness", _researched_technology_ids()):
+		game_state["viewed_fitness"] = true
+	if OpeningCampaignCurriculum.view_unlocked_by_need("own_inbreeding", progress) or ResearchUnlockRegistry.can_use_view("own_inbreeding", _researched_technology_ids()):
+		game_state["viewed_inbreeding"] = true
+	if research_active_effect_ids.has("tech_self_inscription") or research_active_effect_ids.has("tech_consciousness_copy"):
+		game_consciousness_enabled = true
+	_research_invalidate_effect_cache()
+	desk_view_modes.clear()
+	# 标准局面按真实可见条件显示科技树，不强制「全部可见」。
+	research_show_all_nodes = false
+	_opening_funds_set(PlayerInteractionScreen.OPENING_TEST_FUNDS)
+	_opening_prepare_beat_resources(beat_id)
+	game_state["desk_result"] = ""
+	game_state["action_points"] = maxi(int(game_state.get("action_points", 0)), FitnessGameRules.DEFAULT_ACTION_POINTS)
+	# 任务跳转后，unlocked_stage 跟课程拍对齐（含 body_done 前的负 stage）。
+	var desired_stage := OpeningCampaignCurriculum.campaign_stage(progress)
+	game_state["unlocked_stage"] = maxi(0, desired_stage)
+	game_state["objective_stage"] = int(game_state.get("unlocked_stage", 0))
+	var chapter := {
+		"act": 3 if bool(progress.get("body_done", false)) else 1,
+		"survival_count": int((progress.get("counters", {}) as Dictionary).get("survival", 0)),
+		"work_count": int((progress.get("counters", {}) as Dictionary).get("work", 0)),
+		"growth_count": int((progress.get("counters", {}) as Dictionary).get("growth", 0)),
+		"body_done": bool(progress.get("body_done", false)),
+		"done": false,
+		"baseline_fitness": _calculate_population_fitness(_game_fitness_origin_id()) if not population_protagonist_id.is_empty() else 0.0,
+		"ending_fitness": 0.0,
+		"banner": OpeningCampaignCurriculum.progress_summary(progress),
+		"line": OpeningCampaignCurriculum.desk_line(progress),
+	}
+	game_state["opening_chapter"] = chapter
+	player_desk_mode = "opening"
+	player_desk_refresh_queued = false
+	_game_log_event("已载入任务标准局面：%s" % OpeningCampaignCurriculum.beat_title(beat_id))
+	_game_log_event(OpeningCampaignCurriculum.lesson_for_current(progress))
+	_refresh_game_ui()
+	_refresh_population_tree_ui()
+	_show_player_interaction_screen()
+	call_deferred("_curriculum_try_present_or_celebrate")
+
+
+func _opening_grant_techs_for_beat(beat_id: String) -> void:
+	## 按科技树箭头路径授予「该任务标准局面应已完成」的科技，不跳过上游。
+	research_active_effect_ids.clear()
+	research_progress_cycles.clear()
+	var targets: Array[String] = []
+	match beat_id:
+		"fitness_research":
+			# 科研刚开：不预授任何科技。桌上/树上只有无前置根节点可研。
+			targets = []
+		"inbreeding_pressure":
+			targets = ["tech_body_maintenance", "tech_bloodline_mapping"]
+		"new_blood":
+			targets = [
+				"tech_body_maintenance", "tech_bloodline_mapping", "tech_metabolic_scheduling",
+				"tech_personality_computation", "tech_pairing_calculation",
+			]
+		"consciousness_net":
+			targets = [
+				"tech_body_maintenance", "tech_tissue_repair", "tech_neural_interface",
+				"tech_personality_computation", "tech_self_inscription",
+				"tech_consciousness_copy", "tech_consciousness_migration",
+				"tech_bloodline_mapping", "tech_genetic_diffusion",
+			]
+		_:
+			targets = []
+	for tech_id in ResearchUnlockRegistry.prerequisite_closure(targets):
+		research_active_effect_ids[tech_id] = true
+
+
+func _opening_build_standard_cast(beat_id: String) -> void:
+	## 为任务跳转搭一套完整、够用的标准人口，避免缺卡/缺人导致槽位报错。
+	var beat_idx := OpeningCampaignCurriculum.BEAT_ORDER.find(beat_id)
+	individual_defs.clear()
+	game_member_inbreeding_dirty = true
+	population_protagonist_id = ""
+	population_selected_id = ""
+	current_individual_id = ""
+	population_consciousness_donor_id = ""
+	research_progress_cycles.clear()
+	# 保留本拍需要的科技；其余清掉后由 loader 再补。
+	research_active_effect_ids.clear()
+	game_gene_shares_enabled = false
+	game_consciousness_enabled = false
+	_acceptance_member({"id": "i_f", "name": "父亲", "sex": "M", "generation": 1, "order": 1, "age": 48, "energy": 40.0, "health": 0.92, "fertility": 0.7})
+	_acceptance_member({"id": "i_m", "name": "母亲", "sex": "F", "generation": 1, "order": 2, "age": 46, "energy": 42.0, "health": 0.94, "fertility": 0.72})
+	_acceptance_member({
+		"id": "i_p", "name": "I-1", "sex": "M", "generation": 2, "order": 1,
+		"father": "i_f", "mother": "i_m", "age": 22, "energy": 28.0, "health": 1.0, "fertility": 1.0,
+	})
+	# 近亲：同父母的兄姐，R≈0.5
+	_acceptance_member({
+		"id": "i_r", "name": "近亲", "sex": "F", "generation": 2, "order": 2,
+		"father": "i_f", "mother": "i_m", "age": 26, "energy": 36.0, "health": 0.96, "fertility": 0.9,
+	})
+	population_protagonist_id = "i_p"
+	population_selected_id = "i_p"
+	current_individual_id = "i_p"
+	game_state["consciousness_origin_id"] = "i_p"
+	game_state["turn"] = 8 + maxi(0, beat_idx)
+	if beat_idx >= OpeningCampaignCurriculum.BEAT_ORDER.find("mate_and_breed"):
+		_acceptance_member({
+			"id": "i_mate", "name": "可婚配", "sex": "F", "generation": 2, "order": 5,
+			"age": 24, "energy": 34.0, "health": 0.98, "fertility": 0.95,
+			"is_outsider": true, "population_origin": "introduced",
+		})
+	if beat_idx >= OpeningCampaignCurriculum.BEAT_ORDER.find("raise_children"):
+		_acceptance_member({
+			"id": "i_c1", "name": "子代甲", "sex": "M", "generation": 3, "order": 1,
+			"father": "i_p", "mother": "i_mate" if individual_defs.has("i_mate") else "",
+			"age": 6, "energy": 20.0, "health": 0.9, "fertility": 0.2,
+		})
+		_acceptance_member({
+			"id": "i_c2", "name": "子代乙", "sex": "F", "generation": 3, "order": 2,
+			"father": "i_p", "mother": "i_mate" if individual_defs.has("i_mate") else "",
+			"age": 4, "energy": 18.0, "health": 0.88, "fertility": 0.15,
+		})
+	if beat_idx >= OpeningCampaignCurriculum.BEAT_ORDER.find("new_blood"):
+		_acceptance_member({
+			"id": "i_out", "name": "外来者", "sex": "M", "generation": 2, "order": 8,
+			"age": 28, "energy": 30.0, "health": 0.95, "fertility": 0.9,
+		})
+	_game_refresh_member_own_inbreeding()
+	population_protagonist_baseline_fitness = _calculate_population_fitness("i_p")
 
 
 func _player_interaction_member_snapshot(iid: String, matrix: Dictionary, origin_id: String) -> Dictionary:
@@ -2347,7 +3963,7 @@ func _player_interaction_top_relatives(members: Array[Dictionary]) -> Array[Dict
 			continue
 		var copy := item.duplicate(true)
 		copy["tag"] = "关键近亲"
-		copy["reason"] = "亲缘 R=%s，直接影响你的适合度。" % _format_population_coefficient(float(item.get("relationship", 0.0)))
+		# 不在卡面写 R；数字只在解锁视角并点开后显示。
 		result.append(copy)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra := float(a.get("relationship", 0.0))
@@ -2370,7 +3986,6 @@ func _player_interaction_children(members: Array[Dictionary]) -> Array[Dictionar
 			continue
 		var copy := item.duplicate(true)
 		copy["tag"] = "子代"
-		copy["reason"] = "你的直接子代。刚出生的子代会优先出现在桌面上。"
 		result.append(copy)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var turn_a := int((individual_defs[str(a.get("id", ""))] as Dictionary).get("born_turn", 0)) if individual_defs.has(str(a.get("id", ""))) else 0
@@ -2403,16 +4018,34 @@ func _player_interaction_mate_candidates(members: Array[Dictionary]) -> Array[Di
 			continue
 		var pair_r := _game_decision_relationship_get(matrix, population_protagonist_id, iid)
 		var expected_child_r := 0.5 * (1.0 + pair_r)
-		var score := expected_child_r * clampf(float(info.get("fertility", 1.0)), 0.0, 1.0) * clampf(float(info.get("health", 1.0)), 0.0, 1.0)
+		var is_outsider := bool(info.get("is_outsider", false)) or str(info.get("population_origin", "")) == "introduced"
+		# 适合度分数仍可参考；开局桌上优先展示「合适对象」= 低亲缘 / 外来者。
+		var fitness_score := expected_child_r * clampf(float(info.get("fertility", 1.0)), 0.0, 1.0) * clampf(float(info.get("health", 1.0)), 0.0, 1.0)
 		var copy := item.duplicate(true)
-		copy["tag"] = "婚配候选"
-		copy["candidate_score"] = score
-		copy["reason"] = "预计子代与你 R=%s；配对近交 F=%s。" % [
-			_format_population_coefficient(expected_child_r),
-			_format_population_coefficient(pair_r * 0.5),
-		]
+		copy["tag"] = "可婚配" if is_outsider or pair_r <= 0.08 else "近亲婚配"
+		copy["candidate_score"] = fitness_score
+		copy["expected_child_r"] = expected_child_r
+		copy["pair_inbreeding"] = pair_r * 0.5
+		copy["is_outsider"] = is_outsider
+		copy["relationship"] = pair_r
 		result.append(copy)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		# 0) 刚选中/刚招募的优先上桌 1) 外来者 2) 亲缘更低 3) 体质更好
+		var prefer := population_selected_id
+		if prefer.is_empty():
+			prefer = str(game_state.get("last_recruited_id", ""))
+		var ap := 1 if str(a.get("id", "")) == prefer else 0
+		var bp := 1 if str(b.get("id", "")) == prefer else 0
+		if ap != bp:
+			return ap > bp
+		var ao := 1 if bool(a.get("is_outsider", false)) else 0
+		var bo := 1 if bool(b.get("is_outsider", false)) else 0
+		if ao != bo:
+			return ao > bo
+		var ra := float(a.get("relationship", 0.0))
+		var rb := float(b.get("relationship", 0.0))
+		if absf(ra - rb) > 0.0001:
+			return ra < rb
 		return float(a.get("candidate_score", 0.0)) > float(b.get("candidate_score", 0.0))
 	)
 	return result
@@ -2474,21 +4107,66 @@ func _player_interaction_stats(members: Array[Dictionary], candidates: Array[Dic
 
 
 func _player_interaction_research_summary() -> Array[Dictionary]:
+	## 桌面科研卡：只上「前置箭头已全结算」的节点；开局未研究时只会有无前置根节点。
 	var result: Array[Dictionary] = []
-	var visible_ids := _research_visible_technology_ids()
-	var active_lookup := research_active_effect_ids
+	var researched := _researched_technology_ids()
+	var researched_lookup: Dictionary = {}
+	for rid in researched:
+		researched_lookup[rid] = true
 	var required_cycles := ResearchUnlockRegistry.required_cycles()
-	for technology_id in visible_ids:
-		var id := str(technology_id)
-		var progress := required_cycles if active_lookup.has(id) else clampi(int(research_progress_cycles.get(id, 0)), 0, required_cycles)
+	var ordered := ResearchUnlockRegistry.all_technology_ids()
+	ordered.sort_custom(func(a: String, b: String) -> bool:
+		var la := ResearchUnlockRegistry.LANE_ORDER.find(ResearchUnlockRegistry.technology_lane(a))
+		var lb := ResearchUnlockRegistry.LANE_ORDER.find(ResearchUnlockRegistry.technology_lane(b))
+		if la != lb:
+			return la < lb
+		var pa := ResearchUnlockRegistry.direct_prerequisites(a).size()
+		var pb := ResearchUnlockRegistry.direct_prerequisites(b).size()
+		if pa != pb:
+			return pa < pb
+		return a < b
+	)
+	for id in ordered:
+		var done := researched_lookup.has(id)
+		var progress := required_cycles if done else clampi(int(research_progress_cycles.get(id, 0)), 0, required_cycles)
 		var period_cost := ResearchUnlockRegistry.research_period_cost(id)
+		var prereq_ids := ResearchUnlockRegistry.direct_prerequisites(id)
+		var prereq_names: Array[String] = []
+		var prereq_ok := ResearchUnlockRegistry.prerequisites_satisfied(id, researched)
+		for pid in prereq_ids:
+			prereq_names.append(_research_technology_name(pid))
+		var next_names: Array[String] = []
+		for nid in ResearchUnlockRegistry.direct_unlocks(id):
+			next_names.append(_research_technology_name(nid))
+		var view_names: Array[String] = []
+		for mode in ResearchUnlockRegistry.views_unlocked_by(id):
+			view_names.append(ResearchUnlockRegistry.view_label(mode))
+		# available = 前置全结算且未完成（根节点无前置，开局即可）。
+		var available := prereq_ok and not done
+		var dossier := ResearchStoryArchive.dossier(id)
 		result.append({
 			"id": id,
 			"name": _research_technology_name(id),
+			"designation": str(dossier.get("designation", "")),
+			"whisper": str(dossier.get("whisper", "")),
+			"story": str(dossier.get("story", "")),
+			"condition_story": str(dossier.get("condition", "")),
+			"after_story": str(dossier.get("after", "")),
 			"period_cost": period_cost,
 			"required_cycles": required_cycles,
 			"progress_cycles": progress,
-			"effect": ("%d/%d｜每期%s｜" % [progress, required_cycles, FitnessGameRules.format_number(period_cost)]) + (("已生效｜" if active_lookup.has(id) else "可投入｜") + ResearchUnlockRegistry.effect_description(id)),
+			"done": done,
+			"available": available,
+			"prereq_ok": prereq_ok,
+			"lane": ResearchUnlockRegistry.technology_lane(id),
+			"era": ResearchUnlockRegistry.technology_era(id),
+			"era_name": ResearchUnlockRegistry.technology_era_name(id),
+			"prerequisites": prereq_names,
+			"unlocks": next_names,
+			"unlocks_views": view_names,
+			"effect": str(dossier.get("after", ResearchUnlockRegistry.effect_description(id))),
+			"mechanics": ResearchUnlockRegistry.effect_description(id),
+			"effect_line": ("%d/%d｜每期%s｜" % [progress, required_cycles, FitnessGameRules.format_number(period_cost)]) + (("已完成｜" if done else ("可投入｜" if available else "未开放｜")) + str(dossier.get("whisper", ""))),
 		})
 	return result
 
@@ -2630,8 +4308,17 @@ func _next_individual_id() -> String:
 		var iid := str(iid_key)
 		if not iid.begins_with("i_"):
 			continue
-		max_no = maxi(max_no, int(iid.trim_prefix("i_")))
-	return "i_%d" % (max_no + 1)
+		var suffix := iid.substr(2)
+		# 任务标准局面用 i_p / i_mate 等非纯数字 id；只对纯数字取 max，避免 int("mate")=0 干扰。
+		if suffix.is_valid_int():
+			max_no = maxi(max_no, int(suffix))
+	var candidate := "i_%d" % (max_no + 1)
+	var guard := 0
+	while individual_defs.has(candidate) and guard < 10000:
+		max_no += 1
+		candidate = "i_%d" % (max_no + 1)
+		guard += 1
+	return candidate
 
 
 func _population_member_code(generation: int, order: int) -> String:
@@ -3130,6 +4817,10 @@ func _game_start() -> void:
 	game_state["victory"] = false
 	game_state["objective_stage"] = 0
 	game_state["unlocked_stage"] = 0
+	game_state["stage_entered_turn"] = 1
+	game_state["growth_actions"] = 0
+	game_state["viewed_fitness"] = false
+	game_state["viewed_inbreeding"] = false
 	game_state["npc_acted_turn"] = 0
 	game_state["consciousness_origin_id"] = population_protagonist_id
 	game_state["transfer_count"] = 0
@@ -3145,6 +4836,7 @@ func _game_start() -> void:
 	game_state["pending_reproduction"] = false
 	game_state["pending_transfer"] = false
 	game_state["turn"] = 1
+	game_state["max_turns"] = FitnessGameRules.DEFAULT_MAX_TURNS
 	game_state["action_points"] = FitnessGameRules.DEFAULT_ACTION_POINTS
 	var protagonist_body := individual_defs[population_protagonist_id] as Dictionary
 	if not protagonist_body.has("energy"):
@@ -3159,7 +4851,7 @@ func _game_start() -> void:
 		member["population_origin"] = "initial"
 		individual_defs[member_id] = member
 	population_protagonist_baseline_fitness = _calculate_population_fitness(_game_fitness_origin_id())
-	_game_log_event("游戏正式开始，适合度基线为 %s。" % _format_population_coefficient(population_protagonist_baseline_fitness))
+	_game_log_event("开始。适合度基线 %s。" % _format_population_coefficient(population_protagonist_baseline_fitness))
 	_game_update_objectives()
 	_refresh_population_tree_ui()
 	_save_population_state_to_disk()
@@ -3227,7 +4919,10 @@ func _game_run_auto_demo() -> void:
 	await get_tree().process_frame
 	if not (await _game_demo_step("步骤1/10：重置家谱，选择初始子代作为主角。")):
 		return
-	_set_population_protagonist("i_3")
+	var demo_protagonist := _find_default_protagonist_id()
+	if demo_protagonist.is_empty():
+		demo_protagonist = "i_3"
+	_set_population_protagonist(demo_protagonist)
 	_game_start()
 	await _game_demo_wait()
 
@@ -3279,7 +4974,7 @@ func _game_run_auto_demo() -> void:
 
 	if not (await _game_demo_step("步骤8/10：准备意识转移，寻找与原意识遗传利益相容的受体。")):
 		return
-	game_state["unlocked_stage"] = 3
+	game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
 	var transfer_target := _game_demo_transfer_target()
 	if transfer_target.is_empty():
 		transfer_target = _game_demo_create_transfer_target()
@@ -4081,7 +5776,9 @@ func _game_sync_allocations() -> Vector3:
 	game_state["reproduction_allocation"] = normalized.z
 	if game_intelligence_spin != null:
 		game_intelligence_spin.set_value_no_signal(normalized.x)
+	if game_survival_spin != null:
 		game_survival_spin.set_value_no_signal(normalized.y)
+	if game_reproduction_spin != null:
 		game_reproduction_spin.set_value_no_signal(normalized.z)
 	return normalized
 
@@ -4117,74 +5814,6 @@ func _game_protagonist_descendant_depths() -> Dictionary:
 			depths[child_id] = child_depth
 			queue.append({"id": child_id, "depth": child_depth})
 	return depths
-
-
-func _game_objective_status(stage: int = -1) -> Dictionary:
-	var unlocked_stage := int(game_state.get("unlocked_stage", 0)) if stage < 0 else stage
-	match unlocked_stage:
-		0:
-			return {
-				"title": "生存阶段：先为自己争取时间",
-				"detail": "观察年龄、健康和资源。帮助一个存活个体，随后推进时间。",
-				"short": "帮助一个个体，并经历第一个五年",
-			}
-		1:
-			return {
-				"title": "延续阶段：建立第一个年轻候选",
-				"detail": "繁殖功能已经开放。选择适龄个体和配偶，尝试建立新的延续点。",
-				"short": "尝试繁殖，让家系开始扩张",
-			}
-		2:
-			return {
-				"title": "家系阶段：封闭繁衍开始产生代价",
-				"detail": "外来者和近交风险已经开放。你需要在亲近、健康和新血之间取舍。",
-				"short": "处理近交风险，决定是否引入外来者",
-			}
-		3:
-			return {
-				"title": "传承阶段：把行动权带过死亡",
-				"detail": "意识复制与转移已经开放。建立三个有效延续点即可完成本局。",
-				"short": "意识延续 %d/3" % int(game_state.get("continuation_count", 0)),
-			}
-		_:
-			return {
-				"title": "延续网络已经建立",
-				"detail": "你的行动权已经越过三次身体边界。",
-				"short": "本局目标完成",
-			}
-
-
-func _game_update_objectives(log_completions: bool = true) -> void:
-	if not bool(game_state.get("started", false)) or bool(game_state.get("ended", false)):
-		return
-	var stage := clampi(int(game_state.get("unlocked_stage", 0)), 0, 3)
-	var alive_count := _game_alive_ids().size()
-	var turn := int(game_state.get("turn", 1))
-	var next_stage := stage
-	if stage == 0 and (bool(game_state.get("tested_help", false)) or turn >= 2):
-		next_stage = 1
-	if next_stage == 1 and (bool(game_state.get("tested_reproduction", false)) or alive_count >= 5 or turn >= 4):
-		next_stage = 2
-	if next_stage == 2 and (bool(game_state.get("tested_outsider", false)) or alive_count >= 8 or turn >= 6):
-		next_stage = 3
-	if next_stage > stage:
-		for unlocked in range(stage + 1, next_stage + 1):
-			game_state["unlocked_stage"] = unlocked
-			game_state["objective_stage"] = unlocked
-		game_state["action_points"] = int(game_state.get("action_points", 0)) + 2
-		if individual_defs.has(population_protagonist_id):
-			var body := individual_defs[population_protagonist_id] as Dictionary
-			body["energy"] = float(body.get("energy", 0.0)) + 18.0
-			individual_defs[population_protagonist_id] = body
-		game_state["energy"] = _game_player_energy()
-		if log_completions:
-			_game_log_event("新阶段解锁：%s。获得 2 行动点和18资源。" % str(_game_objective_status(next_stage).get("title", "")))
-		if game_fitness_panel != null:
-			game_fitness_panel.visible = true
-	if int(game_state.get("continuation_count", 0)) >= 3 and not bool(game_state.get("victory", false)):
-		game_state["victory"] = true
-		game_state["game_over"] = false
-		_game_log_event("你已经建立三个有效意识延续点，本局完成。")
 
 
 func _game_average_inbreeding() -> float:
@@ -4236,16 +5865,23 @@ func _game_selected_mate_id() -> String:
 func _game_reproduction_actor_id() -> String:
 	if not game_forced_reproduction_actor_id.is_empty() and individual_defs.has(game_forced_reproduction_actor_id):
 		var forced_actor := individual_defs[game_forced_reproduction_actor_id] as Dictionary
-		if _game_reproductive_age_with_research(forced_actor):
+		if _game_reproductive_age_with_research(forced_actor) and (
+			game_acceptance_cheat_enabled or _game_player_controls_body(game_forced_reproduction_actor_id)
+		):
 			return game_forced_reproduction_actor_id
-	if not population_selected_id.is_empty() and individual_defs.has(population_selected_id):
-		var selected := individual_defs[population_selected_id] as Dictionary
-		if _game_reproductive_age_with_research(selected):
-			return population_selected_id
+	# 正式游玩：只能以玩家控制的身体发起，禁止点选任意 NPC 代为生殖。
 	if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
 		var protagonist := individual_defs[population_protagonist_id] as Dictionary
 		if _game_reproductive_age_with_research(protagonist):
 			return population_protagonist_id
+	if game_consciousness_enabled:
+		for key in individual_defs.keys():
+			var iid := str(key)
+			if not _game_player_controls_body(iid):
+				continue
+			var body := individual_defs[iid] as Dictionary
+			if _game_reproductive_age_with_research(body):
+				return iid
 	return ""
 
 
@@ -4328,9 +5964,29 @@ func _refresh_game_reproduction_preview() -> void:
 func _refresh_game_ui() -> void:
 	if game_state.is_empty():
 		game_state = FitnessGameRules.default_state()
+	# normalize_state 会丢掉默认表以外的键；开局资金账本必须保留。
+	var preserved_opening_funds = null
+	if game_state.has("opening_desk_funds"):
+		preserved_opening_funds = float(game_state.get("opening_desk_funds", FitnessGameRules.DEFAULT_ENERGY))
+	var preserved_opening_chapter = null
+	if game_state.has("opening_chapter"):
+		preserved_opening_chapter = (game_state.get("opening_chapter", {}) as Dictionary).duplicate(true)
+	var preserved_opening_seeded := bool(game_state.get("opening_funds_seeded", false))
+	var preserved_last_recruited := str(game_state.get("last_recruited_id", ""))
+	var preserved_desk_result := str(game_state.get("desk_result", ""))
 	game_state = FitnessGameRules.normalize_state(game_state)
-	var unlocked_stage := clampi(int(game_state.get("unlocked_stage", 0)), 0, 3)
-	var average_inbreeding := _game_average_inbreeding() if unlocked_stage >= 2 else 0.0
+	if preserved_opening_funds != null:
+		game_state["opening_desk_funds"] = preserved_opening_funds
+	if preserved_opening_chapter != null:
+		game_state["opening_chapter"] = preserved_opening_chapter
+	if preserved_opening_seeded:
+		game_state["opening_funds_seeded"] = true
+	if not preserved_last_recruited.is_empty():
+		game_state["last_recruited_id"] = preserved_last_recruited
+	if not preserved_desk_result.is_empty():
+		game_state["desk_result"] = preserved_desk_result
+	var unlocked_stage := clampi(int(game_state.get("unlocked_stage", 0)), 0, FitnessGameRules.MAX_CAMPAIGN_STAGE)
+	var average_inbreeding := _game_average_inbreeding() if unlocked_stage >= 5 else 0.0
 	if game_turn_lbl != null:
 		game_turn_lbl.text = "回合：%d/%d（每回合%d年）" % [
 			int(game_state["turn"]),
@@ -4348,7 +6004,7 @@ func _refresh_game_ui() -> void:
 			game_action_points_lbl.text = "行动点：准备阶段不限"
 	game_state["energy"] = _game_player_energy()
 	if game_energy_lbl != null:
-		game_energy_lbl.text = "当前身体资源：%s" % FitnessGameRules.format_number(_game_player_energy())
+		game_energy_lbl.text = "资金：%s" % FitnessGameRules.format_number(_game_player_energy())
 	if game_crisis_lbl != null:
 		game_crisis_lbl.text = "近交危机：%s%%｜平均F=%s" % [
 			FitnessGameRules.format_number(_game_crisis_probability(average_inbreeding) * 100.0),
@@ -4367,7 +6023,7 @@ func _refresh_game_ui() -> void:
 			]
 		else:
 			game_selected_member_lbl.text = "选中个体：无"
-	var fitness := _calculate_population_fitness(_game_fitness_origin_id()) if unlocked_stage >= 3 or bool(game_state.get("victory", false)) else 0.0
+	var fitness := _calculate_population_fitness(_game_fitness_origin_id()) if unlocked_stage >= 4 or bool(game_state.get("victory", false)) else 0.0
 	var started := bool(game_state.get("started", false))
 	var ended := bool(game_state.get("ended", false))
 	if population_family_editor_panel != null:
@@ -4380,13 +6036,10 @@ func _refresh_game_ui() -> void:
 	if game_objective_lbl != null:
 		game_objective_lbl.text = str(objective_status.get("title", "选择主角后开始游戏"))
 	if game_objective_progress_lbl != null:
-		game_objective_progress_lbl.text = "阶段 %d/4｜%s" % [
-			unlocked_stage + 1,
-			str(objective_status.get("short", objective_status.get("detail", ""))),
-		] if started and not bool(game_state.get("victory", false)) else (
-			"本局目标完成"
-			if bool(game_state.get("victory", false))
-			else "目标进度：0/4"
+		game_objective_progress_lbl.text = CampaignSpine.progress_label(
+			unlocked_stage,
+			started,
+			bool(game_state.get("victory", false))
 		)
 	if game_objective_panel != null:
 		game_objective_panel.position = Vector2(34.0, 470.0)
@@ -4403,27 +6056,28 @@ func _refresh_game_ui() -> void:
 		else:
 			game_result_lbl.text = str(objective_status.get("detail", ""))
 	if game_crisis_lbl != null:
-		game_crisis_lbl.visible = unlocked_stage >= 2
+		game_crisis_lbl.visible = unlocked_stage >= 5
 	if game_reproduce_btn != null:
-		game_reproduce_btn.visible = unlocked_stage >= 1
+		game_reproduce_btn.visible = unlocked_stage >= 2
 	if game_mate_title != null:
-		game_mate_title.visible = unlocked_stage >= 1
+		game_mate_title.visible = unlocked_stage >= 2
 	if game_mate_opt != null:
-		game_mate_opt.visible = unlocked_stage >= 1
+		game_mate_opt.visible = unlocked_stage >= 2
 	if game_reproduction_preview_lbl != null:
-		game_reproduction_preview_lbl.visible = unlocked_stage >= 1
+		game_reproduction_preview_lbl.visible = unlocked_stage >= 2
 	if game_outsider_btn != null:
-		game_outsider_btn.visible = unlocked_stage >= 2
+		game_outsider_btn.visible = unlocked_stage >= 6
 	if game_consciousness_lbl != null:
-		game_consciousness_lbl.visible = unlocked_stage >= 3 and game_consciousness_enabled
+		game_consciousness_lbl.visible = unlocked_stage >= 7 and game_consciousness_enabled
 	if game_consciousness_title != null:
-		game_consciousness_title.visible = unlocked_stage >= 3 and game_consciousness_enabled
+		game_consciousness_title.visible = unlocked_stage >= 7 and game_consciousness_enabled
 	if game_transfer_btn != null:
-		game_transfer_btn.visible = unlocked_stage >= 3 and game_consciousness_enabled
+		game_transfer_btn.visible = unlocked_stage >= 7 and game_consciousness_enabled
 	if game_help_btn != null:
 		game_help_btn.visible = started and not ended
 	if game_next_turn_btn != null:
-		game_next_turn_btn.visible = started and not ended
+		# 开局桌面：时间由【生存】倒计时推进，不另放按钮。
+		game_next_turn_btn.visible = started and not ended and player_desk_mode != "opening"
 	if game_allocation_title != null:
 		game_allocation_title.visible = unlocked_stage >= 1
 	if game_intelligence_spin != null:
@@ -4432,6 +6086,20 @@ func _refresh_game_ui() -> void:
 		game_survival_spin.visible = unlocked_stage >= 1
 	if game_reproduction_spin != null:
 		game_reproduction_spin.visible = unlocked_stage >= 1
+	if population_fitness_lbl != null:
+		population_fitness_lbl.visible = unlocked_stage >= 4 or bool(game_state.get("victory", false))
+		population_fitness_lbl.text = "适合度：%s" % FitnessGameRules.format_number(fitness)
+	if population_fitness_baseline_lbl != null:
+		population_fitness_baseline_lbl.visible = unlocked_stage >= 4
+		population_fitness_baseline_lbl.text = "基线：%s" % FitnessGameRules.format_number(population_protagonist_baseline_fitness)
+	if population_fitness_delta_lbl != null:
+		population_fitness_delta_lbl.visible = unlocked_stage >= 4
+		population_fitness_delta_lbl.text = "变化：%s" % FitnessGameRules.format_number(fitness - population_protagonist_baseline_fitness)
+	if population_protagonist_name_lbl != null:
+		if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+			population_protagonist_name_lbl.text = "主角：%s" % str((individual_defs[population_protagonist_id] as Dictionary).get("name", population_protagonist_id))
+		else:
+			population_protagonist_name_lbl.text = "主角：未选"
 	_refresh_population_view_toggle_buttons()
 	_refresh_game_consciousness_preview()
 	if game_start_btn != null:
@@ -4500,13 +6168,40 @@ func _game_action_type_unlocked(action_type: String) -> bool:
 	var stage := int(game_state.get("unlocked_stage", 0))
 	match action_type:
 		"reproduce":
-			return stage >= 1
-		"recruit_outsider":
-			return stage >= 2
+			return stage >= 2 or player_desk_mode == "opening"
+		"recruit_outsider", "outsider":
+			# 开局「招募对象」在亲缘投资拍就可用，不跟阶段 6 绑定。
+			return stage >= 6 or player_desk_mode == "opening"
 		"transfer", "copy_consciousness":
-			return stage >= 3 and game_consciousness_enabled
+			if player_desk_mode == "opening":
+				return game_consciousness_enabled or stage >= 7
+			return stage >= 7 and game_consciousness_enabled
+		"next_turn":
+			return true
 		_:
 			return true
+
+
+func _opening_prepare_beat_resources(beat_id: String) -> void:
+	## 进入关键拍时补足最低资源/开关，避免半成品主线卡死。
+	if beat_id.is_empty():
+		return
+	if beat_id == "mate_and_breed" or OpeningCampaignCurriculum.BEAT_ORDER.find(beat_id) >= OpeningCampaignCurriculum.BEAT_ORDER.find("mate_and_breed"):
+		game_state["growth_actions"] = maxi(int(game_state.get("growth_actions", 0)), 2)
+	if beat_id == "consciousness_net":
+		game_consciousness_enabled = true
+		game_state["unlocked_stage"] = maxi(int(game_state.get("unlocked_stage", 0)), 7)
+		game_state["objective_stage"] = maxi(int(game_state.get("objective_stage", 0)), 7)
+		_opening_funds_set(maxf(_opening_funds_get(), 24.0))
+		game_state["action_points"] = maxi(int(game_state.get("action_points", 0)), 8)
+		# 保证意识槽能用：预授自我刻录相关根路径。
+		for tech_id in ResearchUnlockRegistry.prerequisite_closure(["tech_self_inscription"] as Array[String]):
+			research_active_effect_ids[tech_id] = true
+		_research_invalidate_effect_cache()
+	elif beat_id == "fitness_research":
+		_opening_funds_set(maxf(_opening_funds_get(), 16.0))
+	elif beat_id == "new_blood":
+		_opening_funds_set(maxf(_opening_funds_get(), 18.0))
 
 
 func _game_help_energy_cost() -> float:
@@ -4530,6 +6225,8 @@ func _game_recruit_outsider_energy_cost(turn: int = -1) -> float:
 
 
 func _game_copy_energy_cost() -> float:
+	if player_desk_mode == "opening":
+		return PlayerInteractionScreen.OPENING_COPY_COST
 	var cost := ConsciousnessInheritanceRules.ENERGY_COST
 	if _research_has_technology("tech_neural_interface"):
 		cost *= 0.5
@@ -4539,6 +6236,8 @@ func _game_copy_energy_cost() -> float:
 
 
 func _game_transfer_energy_cost() -> float:
+	if player_desk_mode == "opening":
+		return PlayerInteractionScreen.OPENING_TRANSFER_COST
 	var cost := ConsciousnessTransferRules.ENERGY_COST
 	if _research_has_technology("tech_neural_interface"):
 		cost *= 0.5
@@ -4745,7 +6444,9 @@ func _game_choose_unlocked_action(choice: Dictionary) -> Dictionary:
 
 func _game_spend(action_cost: int, energy_cost: float) -> void:
 	game_state["action_points"] = maxi(0, int(game_state.get("action_points", 0)) - action_cost)
-	if not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
+	if player_desk_mode == "opening":
+		_opening_funds_add(-energy_cost)
+	elif not population_protagonist_id.is_empty() and individual_defs.has(population_protagonist_id):
 		var body := individual_defs[population_protagonist_id] as Dictionary
 		var next_energy := float(body.get("energy", 0.0)) - energy_cost
 		body["energy"] = next_energy if game_allow_negative_resource_spend_for_current_action else maxf(0.0, next_energy)
@@ -4758,10 +6459,12 @@ func _game_spend(action_cost: int, energy_cost: float) -> void:
 			FitnessGameRules.MAX_CARRIED_ACTION_POINTS,
 		]
 	if game_energy_lbl != null:
-		game_energy_lbl.text = "当前身体资源：%s" % FitnessGameRules.format_number(_game_player_energy())
+		game_energy_lbl.text = "资金：%s" % FitnessGameRules.format_number(_game_player_energy())
 
 
 func _game_player_energy() -> float:
+	if player_desk_mode == "opening":
+		return _opening_funds_get()
 	if population_protagonist_id.is_empty() or not individual_defs.has(population_protagonist_id):
 		return 0.0
 	return float((individual_defs[population_protagonist_id] as Dictionary).get("energy", 0.0))
@@ -4908,7 +6611,7 @@ func _game_gene_share_contributions(parent_a_id: String, parent_b_id: String, ma
 
 
 func _game_attempt_reproduction(force_success: bool = false) -> void:
-	if not _game_stage_action_available(1, "繁殖"):
+	if not _game_stage_action_available(2, "繁殖"):
 		return
 	game_last_created_child_id = ""
 	var mate_id := _game_selected_mate_id()
@@ -4923,6 +6626,16 @@ func _game_attempt_reproduction(force_success: bool = false) -> void:
 		return
 	if mate_id.is_empty() or not individual_defs.has(mate_id):
 		_game_log_event("没有选择有效配偶。")
+		_refresh_game_ui()
+		return
+	if not _game_player_controls_body(actor_id) and not game_acceptance_cheat_enabled:
+		_game_log_event("你只能以自己控制的身体发起亲缘投资——不能当上帝点选别人。")
+		_refresh_game_ui()
+		return
+	var consent := _game_mate_reproduction_consent(actor_id, mate_id)
+	if not bool(consent.get("ok", false)):
+		_game_log_event(str(consent.get("reason", "对方拒绝配合。")))
+		_desk_set_result(str(consent.get("reason", "对方拒绝配合。")))
 		_refresh_game_ui()
 		return
 	var reproduction_cost := _game_reproduction_energy_cost()
@@ -5030,6 +6743,7 @@ func _game_treat_self() -> void:
 	body["health"] = clampf(float(body.get("health", 1.0)) + _game_self_treatment_health_gain(), 0.0, 1.0)
 	body["fertility"] = clampf(float(body.get("fertility", 1.0)) + 0.06, 0.0, 1.0)
 	individual_defs[population_protagonist_id] = body
+	_game_note_growth_action()
 	_game_log_event("当前身体接受治疗，健康和生育状态得到恢复。")
 	_refresh_population_tree_ui()
 	_refresh_game_ui()
@@ -5053,25 +6767,28 @@ func _game_help_selected_member() -> void:
 	info["fertility"] = clampf(float(info.get("fertility", 1.0)) + 0.08, 0.0, 1.0)
 	individual_defs[population_selected_id] = info
 	game_state["pending_help"] = true
+	_game_note_growth_action()
 	_game_log_event("帮助了 %s，健康和生育能力得到恢复。" % str(info.get("name", population_selected_id)))
 	_refresh_population_tree_ui()
 	_save_population_state_to_disk()
 
 
 func _game_show_selected_inbreeding() -> void:
-	if not _game_stage_action_available(2, "近交风险"):
+	if not _game_stage_action_available(5, "近交风险"):
 		return
 	if population_selected_id.is_empty() or not individual_defs.has(population_selected_id):
 		_game_log_event("请先选中一个个体。")
 		return
+	game_state["viewed_inbreeding"] = true
 	_set_population_coefficient_mode(population_selected_id, "inbreeding")
+	_game_update_objectives()
 
 
 func _game_set_selected_consciousness_donor() -> void:
 	if not game_consciousness_enabled:
 		_game_log_event("意识控制已关闭，不能设置意识复制供体。")
 		return
-	if not _game_stage_action_available(3, "意识复制"):
+	if not _game_stage_action_available(7, "意识复制"):
 		return
 	if population_selected_id.is_empty() or not individual_defs.has(population_selected_id):
 		_game_log_event("请先选中一个存活个体作为意识供体。")
@@ -5089,7 +6806,7 @@ func _game_copy_consciousness_to_selected() -> void:
 	if not game_consciousness_enabled:
 		_game_log_event("意识控制已关闭，不能复制意识。")
 		return
-	if not _game_stage_action_available(3, "意识复制"):
+	if not _game_stage_action_available(7, "意识复制"):
 		return
 	if population_consciousness_donor_id.is_empty() or not individual_defs.has(population_consciousness_donor_id):
 		_game_log_event("请先选择一个意识供体。")
@@ -5103,7 +6820,7 @@ func _game_copy_consciousness_to_selected() -> void:
 
 
 func _game_recruit_outsider() -> void:
-	if not _game_stage_action_available(2, "接纳外来者"):
+	if not _game_stage_action_available(6, "接纳外来者"):
 		return
 	var energy_cost := _game_recruit_outsider_energy_cost(int(game_state.get("turn", 1)))
 	if not _game_action_available(2, energy_cost):
@@ -5187,8 +6904,8 @@ func _refresh_game_consciousness_preview() -> void:
 	if not game_consciousness_enabled:
 		game_consciousness_lbl.text = "意识控制已关闭。已有意识数据保留，但暂不显示也不参与新行动。"
 		return
-	if int(game_state.get("unlocked_stage", 0)) < 3:
-		game_consciousness_lbl.text = "意识传承尚未解锁。"
+	if int(game_state.get("unlocked_stage", 0)) < 7:
+		game_consciousness_lbl.text = "意识传承尚未解锁（完成种族阶段后）。"
 		return
 	if not bool(game_state.get("started", false)):
 		game_consciousness_lbl.text = "开始游戏后，选中一个存活个体作为候选受体。"
@@ -5242,7 +6959,7 @@ func _game_attempt_consciousness_transfer(target_id: String) -> void:
 		_game_log_event("意识控制已关闭，不能进行意识转移。")
 		_refresh_game_ui()
 		return
-	if not _game_stage_action_available(3, "意识转移"):
+	if not _game_stage_action_available(7, "意识转移"):
 		return
 	if target_id.is_empty() or not individual_defs.has(target_id):
 		_game_log_event("请选择一个有效的意识转移受体。")
@@ -5308,7 +7025,7 @@ func _game_attempt_consciousness_copy(donor_id: String, recipient_id: String, sp
 		if refresh_now:
 			_refresh_game_ui()
 		return false
-	if spend_from_player and not _game_stage_action_available(3, "意识复制"):
+	if spend_from_player and not _game_stage_action_available(7, "意识复制"):
 		return false
 	if donor_id.is_empty() or recipient_id.is_empty() or not individual_defs.has(donor_id) or not individual_defs.has(recipient_id):
 		_game_log_event("意识复制失败：缺少有效供体或受体。")
@@ -6024,7 +7741,7 @@ func _game_create_npc_child(parent_a_id: String, parent_b_id: String, child_inbr
 	return str(child["name"])
 
 
-func _game_advance_turn() -> void:
+func _game_advance_turn(years: int = -1) -> void:
 	if not bool(game_state.get("started", false)):
 		_game_log_event("请先选择主角并点击开始游戏。")
 		_refresh_game_ui()
@@ -6037,6 +7754,7 @@ func _game_advance_turn() -> void:
 		return
 	if game_turn_resolving:
 		return
+	var year_count := FitnessGameRules.YEARS_PER_TURN if years < 1 else years
 	game_turn_resolving = true
 	var auto_demo_context := game_auto_demo_running
 	_game_log_event("玩家行动阶段结束，开始结算其他个体回合。")
@@ -6067,7 +7785,7 @@ func _game_advance_turn() -> void:
 		var member_survival_allocation := allocation.y if iid == population_protagonist_id else 35.0
 		var resource_shortfall := _game_apply_resource_upkeep(info)
 		info["resource_shortfall"] = resource_shortfall
-		for _year in range(FitnessGameRules.YEARS_PER_TURN):
+		for _year in range(year_count):
 			info["age"] = int(info.get("age", 0)) + 1
 			var survival_probability := _game_yearly_survival_probability(info, own_inbreeding, member_survival_allocation)
 			if randf() > survival_probability:
@@ -6162,7 +7880,7 @@ func _game_advance_turn() -> void:
 	game_state["energy"] = _game_player_energy()
 	if deaths.is_empty():
 		_game_log_event("种群度过%d年，没有个体死亡；资源池%s/%s，人均基础%s；当前身体资源恢复至 %s；继承 %d 行动点并新增 %d，现有 %d。" % [
-			FitnessGameRules.YEARS_PER_TURN,
+			year_count,
 			FitnessGameRules.format_number(float(resource_report.get("total_pool", 0.0))),
 			FitnessGameRules.format_number(float(resource_report.get("uncapped_pool", 0.0))),
 			FitnessGameRules.format_number(float(resource_report.get("base_share", 0.0))),
@@ -6173,7 +7891,7 @@ func _game_advance_turn() -> void:
 		])
 	else:
 		_game_log_event("%d年间 %s 死亡；资源池%s/%s，人均基础%s；当前身体资源恢复至 %s；继承 %d 行动点并新增 %d，现有 %d。" % [
-			FitnessGameRules.YEARS_PER_TURN,
+			year_count,
 			", ".join(PackedStringArray(deaths)),
 			FitnessGameRules.format_number(float(resource_report.get("total_pool", 0.0))),
 			FitnessGameRules.format_number(float(resource_report.get("uncapped_pool", 0.0))),
@@ -7414,12 +9132,32 @@ func _initialize_population_baseline() -> void:
 	individual_defs[child_id] = FitnessGameRules.ensure_member_state({"id": child_id, "name": _population_default_name(2, 1), "sex": "M", "generation": 2, "order": 1, "father": father_id, "mother": mother_id, "x": 670.0, "y": 420.0, "age": 18, "health": float(birth_profile["health"]), "fertility": float(birth_profile["fertility"]), "energy": float(birth_profile["energy"]), "strategy_gene": birth_profile["strategy_gene"]})
 	current_individual_id = child_id
 	population_selected_id = child_id
+	# 默认家谱：2-1（初始子代）即默认主角。
+	population_protagonist_id = child_id
+	population_protagonist_baseline_fitness = 0.0
 	_reset_population_view()
 	_refresh_population_editor_options()
 	_refresh_population_tree_ui()
+	_set_population_coefficient_mode(child_id, "relationship")
 	_save_population_state_to_disk()
 	if population_status_lbl != null:
-		population_status_lbl.text = "已初始化：保留一对父母和一个子代。"
+		population_status_lbl.text = "已初始化：父母 + 子代 2-1（默认主角）。"
+	_refresh_game_ui()
+
+
+func _find_default_protagonist_id() -> String:
+	# 优先：代际 2、序号 1（默认名「2-1」）。
+	for key in individual_defs.keys():
+		var iid := str(key)
+		var info := individual_defs[iid] as Dictionary
+		if int(info.get("generation", 0)) == 2 and int(info.get("order", 0)) == 1:
+			return iid
+	for key in individual_defs.keys():
+		var iid := str(key)
+		var info := individual_defs[iid] as Dictionary
+		if str(info.get("name", "")) == "2-1":
+			return iid
+	return ""
 
 
 func _load_next_acceptance_scenario() -> void:
@@ -7483,8 +9221,8 @@ func _acceptance_reset(started: bool = false) -> void:
 	game_state["ended"] = false
 	game_state["game_over"] = false
 	game_state["turn"] = 6 if started else 1
-	game_state["unlocked_stage"] = 3 if started else 0
-	game_state["objective_stage"] = 2 if started else 0
+	game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE if started else 0
+	game_state["objective_stage"] = 6 if started else 0
 	game_state["action_points"] = FitnessGameRules.DEFAULT_ACTION_POINTS
 	population_protagonist_id = ""
 	population_protagonist_baseline_fitness = 0.0
@@ -7619,8 +9357,8 @@ func _load_acceptance_consciousness_scenario() -> void:
 	_set_consciousness_feature_enabled(true, false)
 	game_state["started"] = true
 	game_state["turn"] = 8
-	game_state["unlocked_stage"] = 3
-	game_state["objective_stage"] = 3
+	game_state["unlocked_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
+	game_state["objective_stage"] = FitnessGameRules.MAX_CAMPAIGN_STAGE
 	game_state["consciousness_origin_id"] = "i_7"
 	var faction_color := "ff334a"
 	for iid in ["i_7", "i_9", "i_10"]:
@@ -8927,11 +10665,17 @@ func _load_population_state_from_disk() -> bool:
 	if not individual_defs.has(population_protagonist_id):
 		population_protagonist_id = ""
 		population_protagonist_baseline_fitness = 0.0
+	if population_protagonist_id.is_empty():
+		var default_pid := _find_default_protagonist_id()
+		if not default_pid.is_empty():
+			population_protagonist_id = default_pid
+			population_selected_id = default_pid
 	if not individual_defs.has(population_consciousness_donor_id):
 		population_consciousness_donor_id = ""
 	if current_individual_id.is_empty() and not individual_defs.is_empty():
-		current_individual_id = str(individual_defs.keys()[0])
-	population_selected_id = current_individual_id
+		current_individual_id = population_protagonist_id if individual_defs.has(population_protagonist_id) else str(individual_defs.keys()[0])
+	if population_selected_id.is_empty() or not individual_defs.has(population_selected_id):
+		population_selected_id = current_individual_id
 	_refresh_population_editor_options()
 	_refresh_population_tree_ui()
 	return not individual_defs.is_empty()
