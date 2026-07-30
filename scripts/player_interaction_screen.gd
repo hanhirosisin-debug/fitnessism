@@ -27,14 +27,14 @@ const SLOT_SIZE := Vector2(210.0, 210.0)
 const PROCESS_SECONDS := 0.80
 const OPENING_PROCESS_SECONDS := 1.6
 const OPENING_SURVIVAL_SECONDS := 5.0
-## 资金只作轻摩擦；核心靠生长与繁殖努力。
+## Funds are light friction; growth and breeding carry the load.
 const OPENING_SURVIVAL_COST := 2.0
 const OPENING_GROWTH_COST := 2.0
 const OPENING_TEST_FUNDS := 32.0
 const OPENING_WORK_GAIN := 6.0
 const OPENING_RECRUIT_COST := 4.0
 const OPENING_REPRODUCE_COST := 2.0
-## 开局意识操作轻量成本，避免终章因 38/45 资源门槛卡死。
+## Opening consciousness ops stay cheap so late acts don't soft-lock on 38/45 resource gates.
 const OPENING_COPY_COST := 8.0
 const OPENING_TRANSFER_COST := 10.0
 const DESK_SPEEDS: Array[float] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
@@ -95,7 +95,7 @@ class DeskToken:
 				if not drag_active:
 					return
 				drag_active = false
-				# 延后发出：调用方若同步隐藏/禁用本按钮，会在 _gui_input 返回时闪退。
+				# Defer emit: caller may hide/disable this button synchronously and crash on _gui_input return.
 				if drag_moved:
 					call_deferred("_emit_token_released")
 				else:
@@ -123,7 +123,7 @@ var selected_id := ""
 var selected_kind := "member"
 var selected_action := ""
 var token_positions: Dictionary = {}
-var token_home_positions: Dictionary = {}  # 工具/个体卡的「归位」坐标
+var token_home_positions: Dictionary = {}  # home positions for tool/individual cards
 var desk_tokens: Dictionary = {}
 var slot_tokens: Dictionary = {}
 var slot_progress: Dictionary = {}
@@ -131,7 +131,7 @@ var slot_rings: Dictionary = {}
 var slot_timer_labels: Dictionary = {}
 var slot_drop_panels: Dictionary = {}
 var slot_held_icons: Dictionary = {}
-var process_tween: Tween  # 兼容旧全桌逻辑；开局用 slot_process_tweens
+var process_tween: Tween  # legacy full-desk tween; opening uses slot_process_tweens
 var slot_process_tweens: Dictionary = {}  # action_id -> Tween
 var slot_fly_tweens: Dictionary = {}  # action_id -> Tween
 var absorb_tween: Tween
@@ -144,8 +144,8 @@ var desk_paused := false
 var desk_speed := 1.0
 var desk_speed_index := 1
 var texture_cache: Dictionary = {}
-var committed_token_keys: Dictionary = {}  # action_id -> token_key（密教式：提交进槽后桌上暂隐）
-var committed_token_homes: Dictionary = {}  # action_id -> Vector2 提交前的归位点
+var committed_token_keys: Dictionary = {}  # action_id -> token_key (Cultist-style: hide from desk while committed to slot)
+var committed_token_homes: Dictionary = {}  # action_id -> Vector2 home position before commit
 
 var desktop_area: Control
 var desk_backdrop: TextureRect
@@ -217,7 +217,7 @@ func set_data(next_data: Dictionary) -> void:
 	if data.has("desk_speed"):
 		_sync_desk_speed_from_value(float(data.get("desk_speed", 1.0)))
 	if mode != last_desk_mode:
-		# 切入开局时清空预选，避免空白桌面就弹出检查面板。
+		# Clear pre-selection on opening switch so inspector doesn't pop on an empty desk.
 		if opening:
 			selected_id = ""
 			selected_kind = ""
@@ -244,7 +244,7 @@ func set_data(next_data: Dictionary) -> void:
 	if not built:
 		_build_ui()
 	_ensure_bottom_chrome()
-	# 绝不在 set_data 里同步拆桌：生殖/招募等动作常在信号栈里改数据。
+	# Never tear down desk synchronously in set_data: breed/recruit actions often mutate data in the signal stack.
 	_queue_desk_rebuild()
 	_refresh_bottom_chrome()
 	_apply_desk_time_scale()
@@ -261,7 +261,7 @@ func _flush_desk_rebuild() -> void:
 	desk_rebuild_queued = false
 	if not is_inside_tree():
 		return
-	# 拖卡中途绝对不要拆桌。
+	# Never tear down desk mid-drag.
 	if _any_desk_token_dragging():
 		_queue_desk_rebuild()
 		return
@@ -277,7 +277,7 @@ func _any_desk_token_dragging() -> bool:
 
 
 func _refresh() -> void:
-	## 对外统一入口：永远排队延后重建，杜绝信号栈里拆节点闪退。
+	## Public entry: always queue deferred rebuild to avoid crashes from tearing down nodes in the signal stack.
 	_queue_desk_rebuild()
 
 
@@ -306,7 +306,7 @@ func _rebuild_desk_now() -> void:
 	committed_token_homes.clear()
 	_kill_all_slot_process_tweens()
 	_ensure_desk_backdrop()
-	# 重建时清掉非生存槽的残留图标，避免「冷却完金币还在、槽位锁死」。
+	# On rebuild, clear held icons on non-survival slots so cooldown finish doesn't leave coins stuck and lock the slot.
 	var keep_survival := survival_fund_held and slot_held_icons.has("survival")
 	var survival_icon := str(slot_held_icons.get("survival", ""))
 	slot_held_icons.clear()
@@ -361,36 +361,36 @@ func _build_ui() -> void:
 	topbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topbar.add_theme_constant_override("separation", 14)
 	root.add_child(topbar)
-	var title_label_text := "生命桌面：拖卡进槽"
+	var title_label_text := "Life Desk: drag cards into slots"
 	title_label = _label(title_label_text, 34, Color(0.94, 0.95, 0.98))
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topbar.add_child(title_label)
-	message_label = _label("拖动卡牌或卡槽。把个体卡拖进合法卡槽，卡槽计时完成后触发行动。", 22, Color(0.78, 0.84, 0.92))
+	message_label = _label("Drag cards or slots. Drop individual cards into valid slots; actions fire when the timer completes.", 22, Color(0.78, 0.84, 0.92))
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topbar.add_child(message_label)
-	back_btn = _button("返回列表", Vector2(190, 58))
+	back_btn = _button("Back to list", Vector2(190, 58))
 	back_btn.pressed.connect(func() -> void: back_requested.emit())
 	topbar.add_child(back_btn)
-	skip_task_btn = _button("下一任务", Vector2(160, 58))
-	skip_task_btn.tooltip_text = "跳过当前任务，进入下一任务。"
+	skip_task_btn = _button("Next task", Vector2(160, 58))
+	skip_task_btn.tooltip_text = "Skip the current task and advance."
 	skip_task_btn.pressed.connect(func() -> void: skip_task_requested.emit())
 	skip_task_btn.visible = false
 	topbar.add_child(skip_task_btn)
-	task_list_btn = _button("任务列表", Vector2(160, 58))
-	task_list_btn.tooltip_text = "打开任务列表，可跳到各任务的标准局面。"
+	task_list_btn = _button("Task list", Vector2(160, 58))
+	task_list_btn.tooltip_text = "Open task list; jump to each task's standard setup."
 	task_list_btn.pressed.connect(_toggle_task_list_panel)
 	task_list_btn.visible = false
 	topbar.add_child(task_list_btn)
-	research_btn = _button("科技树", Vector2(140, 58))
+	research_btn = _button("Tech Tree", Vector2(140, 58))
 	research_btn.pressed.connect(func() -> void: research_requested.emit())
 	topbar.add_child(research_btn)
-	cheat_btn = _button("验收作弊：关", Vector2(210, 58))
+	cheat_btn = _button("QA Cheat: OFF", Vector2(210, 58))
 	cheat_btn.toggle_mode = true
-	cheat_btn.tooltip_text = "开启后：强开阶段、补预算、允许负资源、强制繁殖成功。关闭后走正式规则。"
+	cheat_btn.tooltip_text = "On: force stages, top up budget, allow negative resources, force breeding success. Off: normal rules."
 	cheat_btn.toggled.connect(func(pressed: bool) -> void: cheat_mode_toggled.emit(pressed))
 	topbar.add_child(cheat_btn)
-	quit_btn = _button("退出游戏", Vector2(170, 58))
+	quit_btn = _button("Quit game", Vector2(170, 58))
 	quit_btn.pressed.connect(func() -> void: get_tree().quit())
 	quit_btn.visible = false
 	topbar.add_child(quit_btn)
@@ -439,7 +439,7 @@ func _clear_opening_token_positions() -> void:
 
 
 func _build_campaign_banner() -> void:
-	# 连续桌面不挂章节横幅；提示走底部/静音标签。
+	# Campaign desk skips chapter banner; hints use bottom bar / quiet labels.
 	pass
 
 
@@ -462,38 +462,38 @@ func _build_opening_start() -> void:
 	_build_desk_view_toggles()
 	_ensure_task_list_panel()
 
-	# 只用原有元素：槽与卡按进度慢慢出现。
+	# Reuse existing elements: slots and cards appear gradually with progress.
 	var slots: Array[Dictionary] = []
 	if bool(flags.get("work", true)):
-		slots.append({"id": "work", "label": "工作", "hint": "拖入「零工」", "icon": "res://assets/slots/work.png"})
+		slots.append({"id": "work", "label": "Work", "hint": "Drop Menial Labor", "icon": "res://assets/slots/work.png"})
 	if bool(flags.get("survival", true)):
-		var survival_hint := "每转完一轮＝吸取资金并过一年" if bool((data.get("opening_chapter", {}) as Dictionary).get("body_done", false)) else "自动吸取资金；转完也过一年"
-		slots.append({"id": "survival", "label": "生存", "hint": survival_hint, "icon": "res://assets/slots/survival.png"})
+		var survival_hint := "Each full cycle = absorb funds and advance one year" if bool((data.get("opening_chapter", {}) as Dictionary).get("body_done", false)) else "Auto-absorbs funds; each cycle also advances one year"
+		slots.append({"id": "survival", "label": "Survival", "hint": survival_hint, "icon": "res://assets/slots/survival.png"})
 	if bool(flags.get("growth", true)):
-		slots.append({"id": "growth", "label": "生长", "hint": "拖入身体（主要）或资金", "icon": "res://assets/slots/growth.png"})
+		slots.append({"id": "growth", "label": "Growth", "hint": "Drop body (primary) or funds", "icon": "res://assets/slots/growth.png"})
 	if bool(flags.get("give", false)):
-		slots.append({"id": "give", "label": "给予", "hint": "拖入近亲或自己", "icon": "res://assets/slots/give.png"})
+		slots.append({"id": "give", "label": "Give", "hint": "Drop kin or self", "icon": "res://assets/slots/give.png"})
 	if bool(flags.get("reproduce", false)):
 		var breed_cost := float(data.get("opening_reproduce_cost", OPENING_REPRODUCE_COST))
 		slots.append({
 			"id": "reproduce",
-			"label": "生殖",
-			"hint": "拖入可婚配｜花费 %s" % _fmt(breed_cost),
+			"label": "Breed",
+			"hint": "Drop mate candidate | costs %s" % _fmt(breed_cost),
 			"icon": "res://assets/slots/reproduce.png",
 		})
 	if bool(flags.get("research_slot", false)):
-		slots.append({"id": "research", "label": "科研", "hint": "拖入科技卡推进", "icon": "res://assets/slots/research.png"})
+		slots.append({"id": "research", "label": "Research", "hint": "Drop tech card to advance", "icon": "res://assets/slots/research.png"})
 	if bool(flags.get("outsider", false)):
 		var recruit_cost := float(data.get("opening_recruit_cost", OPENING_RECRUIT_COST))
 		slots.append({
 			"id": "outsider",
-			"label": "招募对象",
-			"hint": "花费 %s 资金" % _fmt(recruit_cost),
+			"label": "Recruit",
+			"hint": "Costs %s funds" % _fmt(recruit_cost),
 			"icon": "res://assets/slots/outsider.png",
 		})
 	if bool(flags.get("consciousness", false)):
-		slots.append({"id": "copy_consciousness", "label": "意识复制", "hint": "拖入受体", "icon": "res://assets/slots/give.png"})
-		slots.append({"id": "transfer", "label": "意识迁移", "hint": "拖入受体", "icon": "res://assets/slots/reproduce.png"})
+		slots.append({"id": "copy_consciousness", "label": "Copy Mind", "hint": "Drop recipient", "icon": "res://assets/slots/give.png"})
+		slots.append({"id": "transfer", "label": "Transfer Mind", "hint": "Drop recipient", "icon": "res://assets/slots/reproduce.png"})
 
 	for i in range(slots.size()):
 		var slot := slots[i] as Dictionary
@@ -520,7 +520,7 @@ func _build_opening_start() -> void:
 	if bool(flags.get("funds", true)):
 		_add_opening_daylight_card(funds, Vector2(640.0, 620.0))
 
-	# 原有个体/科技卡：每次只多一点点
+	# Existing individual/research cards: add a little each time
 	var card_x := 100.0
 	var card_y := 980.0
 	if bool(flags.get("relative_card", false)):
@@ -532,13 +532,13 @@ func _build_opening_start() -> void:
 				mate_id = str((cands[0] as Dictionary).get("id", ""))
 		if not relatives.is_empty():
 			var rel := relatives[0] as Dictionary
-			# 同一人不要既当近亲又当婚配卡。
+			# Don't show the same person as both kin and mate card.
 			if str(rel.get("id", "")) != mate_id:
-				_add_member_card(rel, "近亲", Vector2(card_x, card_y), CARD_SIZE)
+				_add_member_card(rel, "Kin", Vector2(card_x, card_y), CARD_SIZE)
 				card_x += 280.0
 	if bool(flags.get("mate_card", false)):
 		var candidates := data.get("candidates", []) as Array
-		# 最多放 2 张婚配卡：刚招募的优先，避免被任务预置「可婚配」挡住。
+		# Cap at 2 mate cards: prefer freshly recruited over task-preset 'Mate'.
 		var shown_ids: Dictionary = {}
 		var shown := 0
 		var prefer_id := str(data.get("selected_id", ""))
@@ -549,7 +549,7 @@ func _build_opening_start() -> void:
 				var info := item as Dictionary
 				if str(info.get("id", "")) != prefer_id:
 					continue
-				_add_member_card(info, str(info.get("tag", "可婚配")), Vector2(card_x, card_y), CARD_SIZE)
+				_add_member_card(info, str(info.get("tag", "Mate")), Vector2(card_x, card_y), CARD_SIZE)
 				shown_ids[prefer_id] = true
 				card_x += 280.0
 				shown += 1
@@ -561,7 +561,7 @@ func _build_opening_start() -> void:
 			var cid := str(info.get("id", ""))
 			if cid.is_empty() or shown_ids.has(cid):
 				continue
-			_add_member_card(info, str(info.get("tag", "可婚配")), Vector2(card_x, card_y), CARD_SIZE)
+			_add_member_card(info, str(info.get("tag", "Mate")), Vector2(card_x, card_y), CARD_SIZE)
 			shown_ids[cid] = true
 			card_x += 280.0
 			shown += 1
@@ -571,7 +571,7 @@ func _build_opening_start() -> void:
 		for item in children:
 			if shown >= 2:
 				break
-			_add_member_card(item as Dictionary, "子代", Vector2(card_x, card_y), CARD_SIZE)
+			_add_member_card(item as Dictionary, "Offspring", Vector2(card_x, card_y), CARD_SIZE)
 			card_x += 280.0
 			shown += 1
 	if bool(flags.get("research_card", false)) or bool(flags.get("research_slot", false)):
@@ -585,7 +585,7 @@ func _build_opening_start() -> void:
 
 
 func _resolve_all_card_positions() -> void:
-	# 系统重建后的避让：只排系统生成布局，不覆盖玩家之后手拖的叠放。
+	# Post-rebuild layout: system placement only; don't override player drag stacks.
 	var cards: Array[DeskToken] = []
 	for key in desk_tokens.keys():
 		var token := desk_tokens[key] as DeskToken
@@ -616,7 +616,7 @@ func _add_opening_call_button(key: String, title: String, subtitle: String, pos:
 func _ensure_act_banner() -> void:
 	if act_banner_lbl != null and is_instance_valid(act_banner_lbl):
 		return
-	# 密教式：一句安静提示，不写章节名。
+	# Cultist-style: one quiet hint, no chapter title.
 	act_banner_lbl = _label("", 22, Color(0.78, 0.82, 0.88))
 	act_banner_lbl.position = Vector2(100.0, 48.0)
 	act_banner_lbl.size = Vector2(1600.0, 56.0)
@@ -639,34 +639,34 @@ func _refresh_act_banner() -> void:
 		var gs := data.get("game_state", {}) as Dictionary
 		var stage := int(gs.get("unlocked_stage", 0))
 		if bool(gs.get("victory", false)):
-			line = "三次意识延续已立住。适合度是评价，不是终点。"
+			line = "Three consciousness continuations hold. Fitness is a verdict, not the finish line."
 		else:
 			match stage:
 				0:
-					line = "【生存】的倒计时就是时间。转完一轮，池子过一年。"
+					line = "[Survival] countdown is time itself. One cycle, the pool ages a year."
 				1:
-					line = "【给予】来了。桌上多了一张近亲。"
+					line = "[Give] arrives. A kin card joins the desk."
 				2:
-					line = "先【招募对象】，再【生殖】。近亲不是首选。"
+					line = "[Recruit] first, then [Breed]. Kin is not the preferred choice."
 				3:
-					line = "子代浮上来了。"
+					line = "Offspring surface on the desk."
 				4:
-					line = "科研卡可以拖了。适合度写在检查面板。"
+					line = "Research cards are draggable. Fitness lives in the inspector."
 				5:
-					line = "近交开始压上来。看卡上的 F。"
+					line = "Inbreeding pressure rises. Watch F on the cards."
 				6:
-					line = "【招募对象】来了。"
+					line = "[Recruit] arrives."
 				7:
-					line = "意识槽在等你实践复制与迁移。"
+					line = "Consciousness slots await copy and transfer."
 				_:
 					pass
-	# 常驻目标只走顶栏，避免与桌面横幅重复。
+	# Standing goals live in top bar only; avoid duplicating desk banner.
 	_apply_task_line_visual(line, false)
 	_refresh_desk_result_banner()
 
 
 func _refresh_desk_result_banner() -> void:
-	## 操作结果（成功/失败原因）走桌面横幅，不盖住顶栏任务。
+	## Action results (success/failure reasons) use desk banner, not the top-bar task line.
 	_ensure_act_banner()
 	if act_banner_lbl == null or not is_instance_valid(act_banner_lbl):
 		return
@@ -713,7 +713,7 @@ func cancel_practice_celebrate() -> void:
 
 
 func _apply_task_line_visual(text: String, completed: bool) -> void:
-	# 顶栏=任务；桌面横幅留给操作结果，这里不再清空。
+	# Top bar = task; desk banner holds action results; don't clear here.
 	if message_label == null or text.is_empty():
 		return
 	message_label.text = text
@@ -724,7 +724,7 @@ func _apply_task_line_visual(text: String, completed: bool) -> void:
 
 
 func _build_opening_ending(chapter: Dictionary) -> void:
-	# 保留函数：仅在极端失败时用；不再提供「进入主桌面」。
+	# Kept for extreme failure only; no longer offers 'Enter main desk'.
 	_hide_ending_panel()
 	ending_panel = PanelContainer.new()
 	ending_panel.z_index = 90
@@ -737,17 +737,17 @@ func _build_opening_ending(chapter: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	margin.add_child(box)
-	var ending := str(chapter.get("ending_text", "桌上的倒计时开始带走时间。"))
+	var ending := str(chapter.get("ending_text", "The desk countdown begins to take time."))
 	var body := _label(ending, 24, Color(0.92, 0.93, 0.96))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(body)
-	var cont := _button("继续", Vector2(160, 56))
+	var cont := _button("Continue", Vector2(160, 56))
 	cont.pressed.connect(func() -> void:
 		_hide_ending_panel()
 		campaign_enter_requested.emit()
 	)
 	box.add_child(cont)
-	var back := _button("家谱池", Vector2(160, 56))
+	var back := _button("Lineage pool", Vector2(160, 56))
 	back.pressed.connect(func() -> void: back_requested.emit())
 	box.add_child(back)
 
@@ -763,8 +763,8 @@ func _add_opening_job_card(default_pos: Vector2) -> void:
 		"job:menial",
 		"job",
 		"menial",
-		"零工",
-		"拖进【工作】",
+		"Menial",
+		"Drag into [Work]",
 		"res://assets/cards/job.png",
 		Vector2(200.0, 280.0),
 		Color(0.70, 0.78, 0.88)
@@ -784,7 +784,7 @@ func _add_opening_body_card(info: Dictionary, default_pos: Vector2) -> void:
 		"card:%s" % iid,
 		"member",
 		iid,
-		"这具身体",
+		"This body",
 		subtitle,
 		"res://assets/cards/body.png",
 		CARD_SIZE,
@@ -803,7 +803,7 @@ func _add_opening_daylight_card(amount: float, default_pos: Vector2) -> void:
 		"resource:player",
 		"resource",
 		"player_resource",
-		"资金",
+		"Funds",
 		_fmt(amount),
 		"res://assets/cards/daylight.png",
 		Vector2(190.0, 260.0),
@@ -816,7 +816,7 @@ func _add_opening_daylight_card(amount: float, default_pos: Vector2) -> void:
 	_resolve_card_position(token)
 	token_home_positions[token.token_key] = token.position
 	token_positions[token.token_key] = token.position
-	# 建卡后再强制写一遍角标，确保显示与 opening_funds 一致。
+	# Force-refresh badge after card creation so display matches opening_funds.
 	_update_funds_card_amount(amount)
 
 
@@ -832,9 +832,9 @@ func _start_opening_survival_loop() -> void:
 		return
 	if survival_absorbing:
 		return
-	# 密教 Time：周期一开始先吸附进槽，再倒计时；结束时用掉槽里的东西。
+	# Cultist Time: cycle starts with absorb into slot, then countdown; slot contents spent at end.
 	if survival_fund_held:
-		_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "资金")
+		_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "Funds")
 		_run_survival_countdown()
 	else:
 		_begin_survival_absorb()
@@ -844,29 +844,29 @@ func _begin_survival_absorb() -> void:
 	if survival_absorbing:
 		return
 	survival_absorbing = true
-	_set_message("生存开始吸取资金…")
+	_set_message("Survival begins absorbing funds…")
 	var funds_card := desk_tokens.get("resource:player", null) as DeskToken
 	_animate_card_into_drop(
 		funds_card,
 		"survival",
 		"res://assets/cards/daylight.png",
-		"资金",
+		"Funds",
 		func() -> void:
 			survival_fund_held = true
 			survival_absorbing = false
 			slot_held_icons["survival"] = "res://assets/cards/daylight.png"
 			opening_survival_progress = 0.0
-			_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "资金")
-			# 吸取当下立刻改角标（不等后端回写），避免一直停在 100。
+			_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "Funds")
+			# Update badge immediately on absorb (don't wait for backend) so it doesn't stick at 100.
 			var preview := float(data.get("opening_funds", OPENING_TEST_FUNDS)) - OPENING_SURVIVAL_COST
 			data["opening_funds"] = preview
 			if data.has("protagonist") and typeof(data["protagonist"]) == TYPE_DICTIONARY:
 				(data["protagonist"] as Dictionary)["energy"] = preview
 			_update_funds_card_amount(preview)
 			if status_daylight_lbl != null:
-				status_daylight_lbl.text = "资金 %s" % _fmt(preview)
+				status_daylight_lbl.text = "Funds %s" % _fmt(preview)
 			survival_tick_requested.emit()
-			# 过幕可能整桌重建并已启动倒计时；章末则停止。
+			# Act transition may rebuild desk and start countdown; stop at chapter end.
 			var chapter := data.get("opening_chapter", {}) as Dictionary
 			if bool(chapter.get("done", false)) or int(chapter.get("act", 1)) >= 5:
 				return
@@ -895,11 +895,11 @@ func _run_survival_countdown() -> void:
 		if str(data.get("desk_mode", "full")) != "opening" or not visible:
 			return
 		opening_survival_progress = 0.0
-		# 周期结束：槽里的资金被用掉，再开始下一轮吸附。
+		# Cycle end: funds in slot are spent, then next absorb begins.
 		survival_fund_held = false
 		slot_held_icons.erase("survival")
 		_clear_drop_icon("survival")
-		_set_message("生存用掉了槽里的资金。")
+		_set_message("Survival spent the funds in the slot.")
 		call_deferred("_start_opening_survival_loop")
 	)
 	_apply_desk_time_scale()
@@ -941,18 +941,18 @@ func apply_survival_absorb_result(next_data: Dictionary) -> void:
 	slot_held_icons["survival"] = "res://assets/cards/daylight.png"
 	_update_funds_card_amount(funds)
 	if status_daylight_lbl != null:
-		status_daylight_lbl.text = "资金 %s" % _fmt(funds)
+		status_daylight_lbl.text = "Funds %s" % _fmt(funds)
 	_update_body_card_status()
 	_refresh_bottom_chrome()
 	if not practice_celebrate_active:
 		_refresh_act_banner()
-	_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "资金")
+	_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "Funds")
 	if selected_kind in ["resource", "member", "job"]:
 		_refresh_inspector()
 
 
 func apply_opening_desk_result(next_data: Dictionary, finished_action: String = "") -> void:
-	# 工作/生长完成后的轻量刷新：更新数字，归还工具卡，清掉槽内残留。
+	# Light refresh after work/growth: update numbers, return tool card, clear slot residue.
 	var prev_chapter := data.get("opening_chapter", {}) as Dictionary
 	var prev_act := int(prev_chapter.get("act", 1))
 	var prev_body_done := bool(prev_chapter.get("body_done", false))
@@ -1001,7 +1001,7 @@ func _update_funds_card_amount(amount: float) -> void:
 	token.set_meta("funds_amount", amount)
 	var amount_text := _fmt(amount)
 	var negative := amount < -0.0001
-	token.tooltip_text = "资金\n%s" % amount_text
+	token.tooltip_text = "Funds\n%s" % amount_text
 
 	var badge: Label = null
 	var badge_bg: Panel = null
@@ -1020,7 +1020,7 @@ func _update_funds_card_amount(amount: float) -> void:
 	if sub == null or not is_instance_valid(sub):
 		sub = token.get_node_or_null("FundsAmountSub") as Label
 
-	# 找不到角标就重建，绝不再 silently 停在 100。
+	# Rebuild badge if missing; never silently stick at 100.
 	if badge_bg == null or not is_instance_valid(badge_bg) or badge == null or not is_instance_valid(badge):
 		_ensure_funds_badge_widgets(token, amount_text, negative)
 		badge_bg = token.get_meta("funds_badge_bg") as Panel
@@ -1075,10 +1075,10 @@ func _ensure_funds_badge_widgets(token: DeskToken, amount_text: String, negative
 
 
 func _body_card_subtitle(info: Dictionary) -> String:
-	var age_line := "%d岁" % int(info.get("age", 0))
-	# 健康只在「健康」视角打开时写在身体卡副标题；默认不堆数字。
+	var age_line := "%d y.o." % int(info.get("age", 0))
+	# Health on body card subtitle only when Health view is on; no number clutter by default.
 	if bool(desk_view_modes.get("health", false)) and _desk_view_is_unlocked("health"):
-		return "%s · 健康 %s%%" % [age_line, _fmt(float(info.get("health", 1.0)) * 100.0)]
+		return "%s · Health %s%%" % [age_line, _fmt(float(info.get("health", 1.0)) * 100.0)]
 	return age_line
 
 
@@ -1090,10 +1090,10 @@ func _update_body_card_status() -> void:
 	var token := desk_tokens.get("card:%s" % iid, null) as DeskToken
 	if token == null or not is_instance_valid(token):
 		return
-	# 插图卡：绝不写 token.text，否则会叠在图上再出一行健康。
+	# Illustrated cards: never set token.text or health stacks over the art.
 	token.text = ""
 	var subtitle := _body_card_subtitle(protagonist)
-	token.tooltip_text = "这具身体\n%s" % subtitle
+	token.tooltip_text = "This body\n%s" % subtitle
 	var sub := token.get_node_or_null("CardSubtitle") as Label
 	if sub != null:
 		sub.text = subtitle
@@ -1119,22 +1119,22 @@ func _refresh_mode_chrome() -> void:
 	if not opening:
 		_stop_opening_survival_loop(true)
 	if title_label != null:
-		title_label.text = "桌面" if opening else "桌面"
+		title_label.text = "Desk" if opening else "Desk"
 	if message_label != null:
 		if opening:
 			message_label.visible = true
-			# 任务文案由 _refresh_act_banner / show_task_line 负责，这里不覆盖。
+			# Task copy owned by _refresh_act_banner / show_task_line; don't overwrite here.
 			if not practice_celebrate_active:
 				_refresh_act_banner()
 		else:
 			message_label.visible = true
-			message_label.text = "把卡放进槽。"
+			message_label.text = "Drop cards into slots."
 	if back_btn != null:
-		back_btn.text = "当前目标"
-		back_btn.tooltip_text = "再看一眼当前目标。"
+		back_btn.text = "Current objective"
+		back_btn.tooltip_text = "Review the current objective."
 	if skip_task_btn != null:
 		skip_task_btn.visible = opening
-		skip_task_btn.text = "下一任务"
+		skip_task_btn.text = "Next task"
 	if task_list_btn != null:
 		task_list_btn.visible = opening
 	if not opening and task_list_panel != null and is_instance_valid(task_list_panel):
@@ -1145,12 +1145,12 @@ func _refresh_mode_chrome() -> void:
 		if opening:
 			var has_research := bool(flags.get("research_card", false)) or bool(flags.get("research_slot", false))
 			research_btn.visible = has_research
-			research_btn.text = "科技树"
-			research_btn.tooltip_text = "打开科技树：生长/生育/意识三道，按前置箭头解锁。"
+			research_btn.text = "Tech Tree"
+			research_btn.tooltip_text = "Open tech tree: Growth/Breeding/Consciousness lanes; unlock via prerequisite arrows."
 		else:
 			research_btn.visible = true
-			research_btn.text = "科技树"
-			research_btn.tooltip_text = "打开科技树，查阅前置箭头与研究进度。"
+			research_btn.text = "Tech Tree"
+			research_btn.tooltip_text = "Open tech tree; check prerequisite arrows and research progress."
 	if quit_btn != null:
 		quit_btn.visible = opening
 
@@ -1160,7 +1160,7 @@ func _refresh_cheat_button() -> void:
 		return
 	var enabled := bool(data.get("acceptance_cheat_enabled", false))
 	cheat_btn.set_pressed_no_signal(enabled)
-	cheat_btn.text = "验收作弊：开" if enabled else "验收作弊：关"
+	cheat_btn.text = "QA Cheat: ON" if enabled else "QA Cheat: OFF"
 
 
 func _save_existing_token_positions() -> void:
@@ -1192,7 +1192,7 @@ func _make_auto_survival_token() -> void:
 	if protagonist.is_empty():
 		return
 	var token := _base_token("auto_survival", "auto", "", "", SLOT_SIZE)
-	token.text = "生存\n\n每轮自动吸取资源\n资源不足会伤害身体\n\n资源 %s\n健康 %s%%" % [
+	token.text = "Survival\n\nEach cycle auto-absorbs resources\nShortfall harms the body\n\nResources %s\nHealth %s%%" % [
 		_fmt(float(protagonist.get("energy", 0.0))),
 		_fmt(float(protagonist.get("health", 1.0)) * 100.0),
 	]
@@ -1206,13 +1206,13 @@ func _make_auto_survival_token() -> void:
 func _build_cards() -> void:
 	var protagonist := data.get("protagonist", {}) as Dictionary
 	if not protagonist.is_empty():
-		_add_member_card(protagonist, "自己", Vector2(430, 385), CARD_SIZE)
+		_add_member_card(protagonist, "Self", Vector2(430, 385), CARD_SIZE)
 		_add_resource_card(float(protagonist.get("energy", 0.0)), Vector2(120.0, 650.0))
 
 	var child_x := 760.0
 	for item in data.get("children", []) as Array:
 		var info := item as Dictionary
-		_add_member_card(info, str(info.get("tag", "子代")), Vector2(child_x, 385.0), CARD_SIZE)
+		_add_member_card(info, str(info.get("tag", "Offspring")), Vector2(child_x, 385.0), CARD_SIZE)
 		child_x += 295.0
 		if child_x > 2250.0:
 			break
@@ -1220,7 +1220,7 @@ func _build_cards() -> void:
 	var x := 760.0
 	for item in data.get("candidates", []) as Array:
 		var info := item as Dictionary
-		_add_member_card(info, str(info.get("tag", "可婚配")), Vector2(x, 790.0), CARD_SIZE)
+		_add_member_card(info, str(info.get("tag", "Mate")), Vector2(x, 790.0), CARD_SIZE)
 		x += 295.0
 		if x > 2250.0:
 			break
@@ -1228,7 +1228,7 @@ func _build_cards() -> void:
 	x = 430.0
 	for item in data.get("relatives", []) as Array:
 		var info := item as Dictionary
-		_add_member_card(info, str(info.get("tag", "近亲")), Vector2(x, 1190.0), SMALL_CARD_SIZE)
+		_add_member_card(info, str(info.get("tag", "Kin")), Vector2(x, 1190.0), SMALL_CARD_SIZE)
 		x += 270.0
 		if x > 2250.0:
 			break
@@ -1236,7 +1236,7 @@ func _build_cards() -> void:
 	x = 430.0
 	for item in data.get("controlled", []) as Array:
 		var info := item as Dictionary
-		_add_member_card(info, str(info.get("tag", "意识")), Vector2(x, 1530.0), SMALL_CARD_SIZE)
+		_add_member_card(info, str(info.get("tag", "Mind")), Vector2(x, 1530.0), SMALL_CARD_SIZE)
 		x += 270.0
 		if x > 2250.0:
 			break
@@ -1273,10 +1273,10 @@ func _add_member_card(info: Dictionary, tag: String, default_pos: Vector2, size:
 func _add_opening_person_card(info: Dictionary, tag: String, default_pos: Vector2, size: Vector2) -> void:
 	var iid := str(info.get("id", ""))
 	var title := str(info.get("name", iid))
-	var subtitle := "%s｜%d岁｜%s" % [
+	var subtitle := "%s | %d y.o. | %s" % [
 		tag,
 		int(info.get("age", 0)),
-		"存活" if bool(info.get("alive", true)) else "死亡",
+		"Alive" if bool(info.get("alive", true)) else "Dead",
 	]
 	var token := _make_illustrated_card(
 		"card:%s" % iid,
@@ -1299,11 +1299,11 @@ func _add_opening_person_card(info: Dictionary, tag: String, default_pos: Vector
 
 func _member_card_art_path(tag: String, info: Dictionary) -> String:
 	var blob := "%s %s" % [tag, str(info.get("tag", ""))]
-	if blob.contains("子代"):
+	if blob.contains("Offspring"):
 		return "res://assets/cards/child.png"
-	if blob.contains("婚配") or bool(info.get("is_outsider", false)):
+	if blob.contains("Mate") or bool(info.get("is_outsider", false)):
 		return "res://assets/cards/mate.png"
-	if blob.contains("近亲") or blob.contains("亲属"):
+	if blob.contains("Kin"):
 		return "res://assets/cards/kin.png"
 	if str(info.get("id", "")) == str(data.get("protagonist_id", "")):
 		return "res://assets/cards/body.png"
@@ -1314,9 +1314,9 @@ func _add_research_card(info: Dictionary, default_pos: Vector2) -> void:
 	var tech_id := str(info.get("id", ""))
 	if tech_id.is_empty():
 		return
-	var status := "已完成" if bool(info.get("done", false)) else "进行中"
+	var status := "Complete" if bool(info.get("done", false)) else "In progress"
 	if not bool(info.get("done", false)) and bool(info.get("available", false)):
-		status = "可投入"
+		status = "Ready"
 	var title := str(info.get("name", tech_id))
 	var subtitle := "%s｜%d/%d" % [
 		status,
@@ -1335,7 +1335,7 @@ func _add_research_card(info: Dictionary, default_pos: Vector2) -> void:
 			Vector2(230.0, 300.0),
 			border
 		)
-		token.tooltip_text = "点开查看说明；可拖进【科研】。"
+		token.tooltip_text = "Click for details; drag into [Research]."
 		_place_token(token, default_pos, true)
 		desktop_area.add_child(token)
 		_register_token(token)
@@ -1351,7 +1351,7 @@ func _add_research_card(info: Dictionary, default_pos: Vector2) -> void:
 		int(info.get("required_cycles", 7)),
 		_fmt(float(info.get("period_cost", 0.0)))
 	)
-	token2.tooltip_text = "点开查看说明；可拖进【科研】。"
+	token2.tooltip_text = "Click for details; drag into [Research]."
 	token2.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	token2.add_theme_stylebox_override("normal", _style(Color(0.10, 0.08, 0.13, 0.98), border, 3, 48))
 	token2.add_theme_stylebox_override("hover", _style(Color(0.16, 0.12, 0.20, 0.99), border.lightened(0.18), 3, 48))
@@ -1364,7 +1364,7 @@ func _add_research_card(info: Dictionary, default_pos: Vector2) -> void:
 
 
 func _build_opening_research_cards() -> void:
-	## 只上桌可研节点：无前置根节点，或前置已全部完成的下游。
+	### Only surface researchable nodes: root nodes or downstream with prerequisites done.
 	var cards: Array[Dictionary] = []
 	for item in data.get("research", []) as Array:
 		var info := item as Dictionary
@@ -1401,7 +1401,7 @@ func _add_resource_card(amount: float, default_pos: Vector2) -> void:
 		"resource:player",
 		"resource",
 		"player_resource",
-		"资金",
+		"Funds",
 		_fmt(amount),
 		"res://assets/cards/daylight.png",
 		Vector2(190.0, 260.0),
@@ -1415,7 +1415,7 @@ func _add_resource_card(amount: float, default_pos: Vector2) -> void:
 
 func _make_slot_token(action_id: String, title: String, hint: String) -> DeskToken:
 	var token := _base_token("slot:%s" % action_id, "slot", "", action_id, SLOT_SIZE)
-	token.text = "%s\n\n%s\n\n拖卡放入" % [title, hint]
+	token.text = "%s\n\n%s\n\nDrop card here" % [title, hint]
 	token.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	token.add_theme_stylebox_override("normal", _style(Color(0.055, 0.064, 0.085, 0.98), Color(0.48, 0.62, 0.86, 0.95), 3, 8))
 	token.add_theme_stylebox_override("hover", _style(Color(0.070, 0.084, 0.115, 0.99), Color(0.75, 0.90, 1.0, 1.0), 3, 8))
@@ -1503,7 +1503,7 @@ func _make_verb_slot(action_id: String, title: String, hint: String, icon_path: 
 	token.add_child(name_lbl)
 
 	var timer := Label.new()
-	timer.text = "运转中" if auto_running else ""
+	timer.text = "Running" if auto_running else ""
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer.add_theme_font_size_override("font_size", roundi(18 * FONT_SCALE))
 	timer.add_theme_color_override("font_color", Color(0.78, 0.92, 1.0))
@@ -1525,7 +1525,7 @@ func _make_verb_slot(action_id: String, title: String, hint: String, icon_path: 
 	if slot_held_icons.has(action_id):
 		_put_icon_in_drop(action_id, str(slot_held_icons[action_id]), _action_name(action_id))
 	elif action_id == "survival" and survival_fund_held:
-		_put_icon_in_drop(action_id, "res://assets/cards/daylight.png", "资金")
+		_put_icon_in_drop(action_id, "res://assets/cards/daylight.png", "Funds")
 		slot_held_icons[action_id] = "res://assets/cards/daylight.png"
 
 	var progress := ProgressBar.new()
@@ -1695,7 +1695,7 @@ func _on_token_clicked(token: DeskToken) -> void:
 		research_requested.emit()
 		return
 	if token.token_kind == "slot":
-		# 点槽也延后：避免在槽位 _gui_input 栈里拆桌/改节点。
+		# Defer slot click too: avoid tearing down desk / mutating nodes in slot _gui_input stack.
 		var click_action := token.action_id
 		var click_payload := selected_id
 		var click_kind := selected_kind
@@ -1712,11 +1712,11 @@ func _on_token_clicked(token: DeskToken) -> void:
 	if inspector_panel != null:
 		inspector_panel.visible = true
 	_refresh_inspector()
-	_set_message("已选中：%s。现在可以拖进卡槽，或点一个卡槽。" % _selected_name())
+	_set_message("Selected: %s. Drag into a slot, or click a slot." % _selected_name())
 
 
 func _on_token_released(token: DeskToken) -> void:
-	## 绝不能在 DeskToken._gui_input 回调里隐藏/禁用正在松手的那张卡——会直接闪退。
+	## Never hide/disable the releasing card inside DeskToken._gui_input — instant crash.
 	if token == null or not is_instance_valid(token):
 		return
 	if token.token_kind == "slot" or token.token_kind == "auto":
@@ -1737,7 +1737,7 @@ func _deferred_token_dropped_on_desk(token_key: String, payload_id: String, payl
 	var token := desk_tokens.get(token_key, null) as DeskToken
 	if token == null or not is_instance_valid(token):
 		return
-	# 玩家手拖放下：只钳在桌面范围内，不强制避让——防重叠只针对系统生成。
+	# Player drop: clamp to desk bounds only; overlap avoidance is for system layout.
 	token.position = _clamp_card_to_desk(token.position, _token_card_size(token))
 	token_home_positions[token.token_key] = token.position
 	token_positions[token.token_key] = token.position
@@ -1751,9 +1751,9 @@ func _deferred_token_dropped_on_desk(token_key: String, payload_id: String, payl
 func _deferred_token_dropped_on_slot(action_id: String, payload_id: String, payload_kind: String) -> void:
 	if action_id.is_empty():
 		return
-	# 重建可能刚好插队：槽没了就别硬开。
+	# Rebuild may interleave: if slot is gone, don't force-start.
 	if not slot_tokens.has(action_id):
-		_set_message("卡槽刚刷新，请再拖一次。")
+		_set_message("Slot just refreshed — drag again.")
 		_snap_payload_home(payload_kind, payload_id)
 		return
 	selected_id = payload_id
@@ -1777,34 +1777,34 @@ func _start_slot_process(action_id: String, payload_id: String, payload_kind: St
 	var legal := _legal_drop(action_id, payload_id, payload_kind)
 	if not bool(legal.get("ok", false)):
 		_snap_payload_home(payload_kind, payload_id)
-		_set_message(str(legal.get("reason", "这个槽不接受这张卡。")))
+		_set_message(str(legal.get("reason", "This slot won't take that card.")))
 		return
 	if action_id == "research" and payload_kind == "research":
 		var info := _research_item_by_id(payload_id)
 		if info.is_empty():
 			_snap_payload_home(payload_kind, payload_id)
-			_set_message("没有找到这张科技卡。")
+			_set_message("Tech card not found.")
 			return
 		if bool(info.get("done", false)):
 			_snap_payload_home(payload_kind, payload_id)
-			_set_message("%s 已经研究完成。" % str(info.get("name", payload_id)))
+			_set_message("%s is already complete." % str(info.get("name", payload_id)))
 			return
 		if not bool(info.get("available", false)) and int(info.get("progress_cycles", 0)) <= 0:
 			_snap_payload_home(payload_kind, payload_id)
-			_set_message("%s 前置未完成，还不能投入。" % str(info.get("name", payload_id)))
+			_set_message("%s prerequisites incomplete — not ready to commit." % str(info.get("name", payload_id)))
 			return
 	if action_id == "survival":
 		_snap_payload_home(payload_kind, payload_id)
-		_set_message("生存槽自动吸附，不能手动放卡。")
+		_set_message("Survival slot auto-absorbs — can't drop manually.")
 		return
 	if action_id in ["outsider", "recruit_outsider"]:
-		# 延后发出，避免父级同步拆掉正在点的槽位节点导致闪退。
+		# Defer emit so parent doesn't synchronously destroy the clicked slot node.
 		call_deferred("_emit_action_requested", action_id, "")
 		return
-	# 该槽正在处理：拒绝；不要杀掉别的槽的计时器。
+	# Slot busy: reject; don't kill other slots' timers.
 	if _slot_is_busy(action_id):
 		_snap_payload_home(payload_kind, payload_id)
-		_set_message("【%s】还在处理中。" % _action_name(action_id))
+		_set_message("[%s] still processing." % _action_name(action_id))
 		return
 	selected_action = action_id
 	var progress := slot_progress.get(action_id, null) as ProgressBar
@@ -1812,18 +1812,18 @@ func _start_slot_process(action_id: String, payload_id: String, payload_kind: St
 		progress.value = 0.0
 	var slot := slot_tokens.get(action_id, null) as DeskToken
 	if slot != null and str(data.get("desk_mode", "full")) != "opening":
-		slot.text = "%s\n\n%s\n\n处理中..." % [_action_name(action_id), _process_caption_for_payload(action_id, payload_id, payload_kind)]
-	_set_message("【%s】开始：%s" % [_action_name(action_id), _process_caption_for_payload(action_id, payload_id, payload_kind)])
+		slot.text = "%s\n\n%s\n\nProcessing..." % [_action_name(action_id), _process_caption_for_payload(action_id, payload_id, payload_kind)]
+	_set_message("[%s] started: %s" % [_action_name(action_id), _process_caption_for_payload(action_id, payload_id, payload_kind)])
 
 	var icon_path := _payload_icon_path(payload_kind)
 	var source := _find_payload_token(payload_kind, payload_id)
 	var duration := OPENING_PROCESS_SECONDS if str(data.get("desk_mode", "full")) == "opening" else PROCESS_SECONDS
 	var opening := str(data.get("desk_mode", "full")) == "opening"
 
-	# 一开始就占住槽位，避免飞入动画期间被连点第二次。
+	# Claim slot immediately to block double-click during fly-in.
 	slot_held_icons[action_id] = icon_path if not icon_path.is_empty() else "pending"
 
-	# 密教式：可归位的卡提交进槽后桌上消失；资金堆叠卡留桌，角标预扣。
+	# Cultist-style: returnable cards vanish from desk when committed; fund stack stays, badge pre-deducts.
 	if opening and source != null:
 		if payload_kind != "resource":
 			_commit_token_to_slot(source, action_id)
@@ -1831,7 +1831,7 @@ func _start_slot_process(action_id: String, payload_id: String, payload_kind: St
 			var growth_funds := float(data.get("opening_funds", 0.0))
 			_update_funds_card_amount(growth_funds - OPENING_GROWTH_COST)
 			if status_daylight_lbl != null:
-				status_daylight_lbl.text = "资金 %s" % _fmt(growth_funds - OPENING_GROWTH_COST)
+				status_daylight_lbl.text = "Funds %s" % _fmt(growth_funds - OPENING_GROWTH_COST)
 
 	var start_timer := func() -> void:
 		slot_held_icons[action_id] = icon_path if not icon_path.is_empty() else "pending"
@@ -1843,7 +1843,7 @@ func _start_slot_process(action_id: String, payload_id: String, payload_kind: St
 			tween.tween_property(progress, "value", 1.0, duration)
 		else:
 			tween.tween_interval(duration)
-		# 绝不在 tween 回调里直接改树/发动作：成功生育时这里会闪退。
+		# Never mutate tree / emit actions directly in tween callback — breeding success crashes here.
 		tween.tween_callback(func() -> void:
 			call_deferred("_complete_slot_process", action_id, payload_id, payload_kind)
 		)
@@ -1911,22 +1911,22 @@ func _abort_slot_process(action_id: String) -> void:
 
 
 func _complete_slot_process(action_id: String, payload_id: String, payload_kind: String) -> void:
-	# 桌面可能已在排队重建；完成回调只负责清槽并发动作，绝不同步拆桌。
+	# Desk may be queued for rebuild; completion callback clears slot and emits only — never sync tear-down.
 	if not is_inside_tree():
 		return
 	_kill_slot_process_tween(action_id)
 	var slot := slot_tokens.get(action_id, null) as DeskToken
 	if slot != null and is_instance_valid(slot) and str(data.get("desk_mode", "full")) != "opening":
-		slot.text = "%s\n\n完成\n\n可继续放卡" % _action_name(action_id)
+		slot.text = "%s\n\nDone\n\nDrop another card" % _action_name(action_id)
 	slot_held_icons.erase(action_id)
 	_clear_drop_icon(action_id)
 	var progress := slot_progress.get(action_id, null) as ProgressBar
 	if progress != null and is_instance_valid(progress):
 		progress.value = 0.0
-	# 开局完成演出走桌面绿字，顶栏不再叠一句「【槽】完成」。
+	# Opening completion uses desk green text; top bar no longer stacks '[slot] complete'.
 	if str(data.get("desk_mode", "full")) != "opening":
-		_set_message("【%s】完成。" % _action_name(action_id))
-	# 所有动作延后发出：父级刷新会拆节点；绝不能在 tween/槽位回调栈里同步 emit。
+		_set_message("[%s] complete." % _action_name(action_id))
+	# Defer all action emits: parent refresh tears down nodes; never sync emit in tween/slot callback stack.
 	if action_id == "research" and payload_kind == "research":
 		_release_committed_token(action_id, true)
 		call_deferred("_emit_research_action_requested", payload_id)
@@ -1958,7 +1958,7 @@ func _commit_token_to_slot(token: DeskToken, action_id: String) -> void:
 	committed_token_keys[action_id] = token.token_key
 	committed_token_homes[action_id] = home
 	token.drag_active = false
-	# 隐藏/禁用延后一帧，彻底离开任何输入回调。
+	# Defer hide/disable one frame to fully exit any input callback.
 	token.set_deferred("visible", false)
 	token.set_deferred("disabled", true)
 
@@ -1986,7 +1986,7 @@ func _release_committed_token(action_id: String, restore_visible: bool = true) -
 		token.position = _clamp_card_to_desk(home, _token_card_size(token))
 	token.visible = true
 	token.disabled = false
-	# 归还玩家卡：保留原位，不做系统避让。
+	# Return player card: keep position; no system avoidance.
 	token_home_positions[key] = token.position
 	token_positions[key] = token.position
 
@@ -2002,7 +2002,7 @@ func _snap_token_home(token: DeskToken) -> void:
 	if token == null or not is_instance_valid(token):
 		return
 	var home := token_home_positions.get(token.token_key, token.position) as Vector2
-	# 归位保留玩家上次放下的位置，不因避让算法挪开。
+	# Snap home keeps last player drop; avoidance algorithm must not move it.
 	token.position = _clamp_card_to_desk(home, _token_card_size(token))
 	token_home_positions[token.token_key] = token.position
 	token_positions[token.token_key] = token.position
@@ -2027,7 +2027,7 @@ func _token_card_size(token: DeskToken) -> Vector2:
 
 
 func _allows_stack_with(a: DeskToken, b: DeskToken) -> bool:
-	# 只有资金堆、同类工具可叠。个体/科技/身体各占一格，新出现也不能压在已有卡上。
+	# Only fund stacks and matching tools stack. Individuals/tech/bodies each occupy a cell.
 	if a == null or b == null:
 		return false
 	if a.token_kind == "resource" and b.token_kind == "resource":
@@ -2050,7 +2050,7 @@ func _desk_card_bounds() -> Rect2:
 		area_size = desktop_area.size
 	if area_size.x < 100.0 or area_size.y < 100.0:
 		area_size = Vector2(2800, 1400)
-	# 右侧留给检查面板，卡不要挤进去。
+	# Reserve right side for inspector; cards must not crowd it.
 	var right_reserve := 620.0
 	var usable := Vector2(maxf(400.0, area_size.x - margin - right_reserve), maxf(300.0, area_size.y - margin * 2.0 - 90.0))
 	return Rect2(Vector2(margin, margin + 40.0), usable)
@@ -2069,7 +2069,7 @@ func _obstacle_rects_for_card(self_token: DeskToken) -> Array[Rect2]:
 		var other := desk_tokens[key] as DeskToken
 		if other == null or other == self_token or not is_instance_valid(other) or not other.visible:
 			continue
-		# 槽位也算障碍：新卡不要盖在动词圆上。
+		# Slots count as obstacles: new cards must not cover verb circles.
 		if other.token_kind == "slot" or other.token_kind == "auto":
 			rects.append(Rect2(other.position, _token_card_size(other)))
 			continue
@@ -2106,7 +2106,7 @@ func _find_free_card_position(preferred: Vector2, size: Vector2, self_token: Des
 		return start
 	var step_x := maxf(CARD_SPAWN_STEP.x, size.x + CARD_OVERLAP_GAP)
 	var step_y := maxf(CARD_SPAWN_STEP.y, size.y + CARD_OVERLAP_GAP)
-	# 螺旋往外找空位：优先右、下，贴近「新卡出现」的感觉。
+	# Spiral outward for free space: prefer right/down, like new cards appearing.
 	for radius in range(1, 24):
 		for dy in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
@@ -2115,7 +2115,7 @@ func _find_free_card_position(preferred: Vector2, size: Vector2, self_token: Des
 				var candidate := _clamp_card_to_desk(start + Vector2(float(dx) * step_x, float(dy) * step_y), size)
 				if not _card_position_blocked(candidate, size, self_token):
 					return candidate
-	# 再扫一遍桌面网格兜底。
+	# Fall back to desk grid scan.
 	var bounds := _desk_card_bounds()
 	var y := bounds.position.y + 520.0
 	while y <= bounds.end.y - size.y:
@@ -2130,7 +2130,7 @@ func _find_free_card_position(preferred: Vector2, size: Vector2, self_token: Des
 
 
 func _resolve_card_position(token: DeskToken) -> void:
-	## 系统生成/重建时找空位；玩家手拖不要调用此函数。
+	## Find free space for system spawn/rebuild; never call for player drag.
 	if not _is_layout_card(token):
 		return
 	var size := _token_card_size(token)
@@ -2146,82 +2146,82 @@ func _legal_drop(action_id: String, payload_id: String, payload_kind: String) ->
 			"work":
 				if payload_kind == "job":
 					return {"ok": true}
-				return {"ok": false, "reason": "工作槽只接受「零工」。"}
+				return {"ok": false, "reason": "Work slot accepts Menial Labor only."}
 			"growth":
 				if payload_kind == "resource":
 					return {"ok": true}
 				if payload_kind == "member":
 					return {"ok": true}
-				return {"ok": false, "reason": "生长槽主要接受身体卡；也可用资金。"}
+				return {"ok": false, "reason": "Growth slot prefers body cards; funds also accepted."}
 			"survival":
-				return {"ok": false, "reason": "生存槽自动运转，不能放卡。"}
+				return {"ok": false, "reason": "Survival slot runs automatically — no manual drops."}
 			"give":
 				if payload_kind == "member":
 					return {"ok": true}
-				return {"ok": false, "reason": "给予需要个体卡。"}
+				return {"ok": false, "reason": "Give requires an individual card."}
 			"reproduce", "negotiate":
 				if payload_kind != "member":
-					return {"ok": false, "reason": "生殖需要婚配候选。"}
+					return {"ok": false, "reason": "Breeding requires a mate candidate."}
 				var mate := _find_member(payload_id)
 				if mate.is_empty():
-					return {"ok": false, "reason": "先选择一张有效个体卡。"}
+					return {"ok": false, "reason": "Select a valid individual card first."}
 				var mate_tag := str(mate.get("tag", ""))
-				if mate_tag.contains("婚配") or mate_tag.contains("可婚") or bool(mate.get("is_outsider", false)):
+				if mate_tag.contains("Mate") or mate_tag.to_lower().contains("mate") or bool(mate.get("is_outsider", false)):
 					return {"ok": true}
-				return {"ok": false, "reason": "生殖槽只接受可婚配对象。"}
+				return {"ok": false, "reason": "Breed slot accepts mate candidates only."}
 			"copy_consciousness", "transfer":
 				if payload_kind == "member":
 					return {"ok": true}
-				return {"ok": false, "reason": "意识操作需要受体卡。"}
+				return {"ok": false, "reason": "Consciousness ops require a recipient card."}
 			"outsider", "recruit_outsider":
 				return {"ok": true}
 			"research":
 				if payload_kind == "research":
 					return {"ok": true}
-				return {"ok": false, "reason": "科研槽需要科技卡。"}
-		return {"ok": false, "reason": "这个槽还没打捞上来，或不能这样用。"}
+				return {"ok": false, "reason": "Research slot needs a tech card."}
+		return {"ok": false, "reason": "This slot isn't dredged up yet, or can't be used this way."}
 	if action_id == "research":
 		if payload_kind == "research":
 			return {"ok": true}
-		return {"ok": false, "reason": "科研槽需要科技卡。计时结束后推进一个周期。"}
+		return {"ok": false, "reason": "Research slot needs a tech card. One cycle advances when the timer ends."}
 	if action_id in ["outsider", "recruit_outsider"]:
 		return {"ok": true}
 	if payload_kind != "member":
-		return {"ok": false, "reason": "这个槽需要个体卡。"}
+		return {"ok": false, "reason": "This slot requires an individual card."}
 	if payload_id.is_empty() or _find_member(payload_id).is_empty():
-		return {"ok": false, "reason": "先选择一张有效个体卡。"}
+		return {"ok": false, "reason": "Select a valid individual card first."}
 	var member := _find_member(payload_id)
 	match action_id:
 		"growth", "give":
 			return {"ok": true}
 		"reproduce", "negotiate":
 			var mate_tag := str(member.get("tag", ""))
-			if mate_tag.contains("婚配") or mate_tag.contains("可婚") or bool(member.get("is_outsider", false)):
+			if mate_tag.contains("Mate") or mate_tag.to_lower().contains("mate") or bool(member.get("is_outsider", false)):
 				return {"ok": true}
-			return {"ok": false, "reason": "生殖槽当前只接受可婚配对象。"}
+			return {"ok": false, "reason": "Breed slot currently accepts mate candidates only."}
 		"copy_consciousness", "transfer":
 			if not bool(member.get("alive", true)):
-				return {"ok": false, "reason": "意识操作需要存活受体。"}
+				return {"ok": false, "reason": "Consciousness ops require a living recipient."}
 			return {"ok": true}
-	return {"ok": false, "reason": "未知卡槽。"}
+	return {"ok": false, "reason": "Unknown slot."}
 
 
 func _available_slots() -> Array[Dictionary]:
 	var active_ids := _active_research_ids()
 	var stage := int((data.get("game_state", {}) as Dictionary).get("unlocked_stage", 0))
 	var slots: Array[Dictionary] = [
-		{"id": "growth", "label": "生长", "hint": "治疗 / 积累资源 / 照料"},
-		{"id": "give", "label": "给予", "hint": "向他人投入资源"},
+		{"id": "growth", "label": "Growth", "hint": "Heal / gather resources / tend"},
+		{"id": "give", "label": "Give", "hint": "Invest resources in another"},
 	]
 	if stage >= 2:
-		slots.append({"id": "reproduce", "label": "生殖", "hint": "拖入可婚配对象，创建子代"})
-	slots.append({"id": "research", "label": "科研", "hint": "拖入科技卡，计时后推进"})
+		slots.append({"id": "reproduce", "label": "Breed", "hint": "Drop mate candidate to create offspring"})
+	slots.append({"id": "research", "label": "Research", "hint": "Drop tech card; advances when timer ends"})
 	if stage >= 6:
-		slots.append({"id": "outsider", "label": "招募对象", "hint": "从池外打捞新血（点击即可）"})
+		slots.append({"id": "outsider", "label": "Recruit", "hint": "Dredge new blood from outside the pool (click)"})
 	if active_ids.has("tech_consciousness_copy") and stage >= 7:
-		slots.append({"id": "copy_consciousness", "label": "意识复制", "hint": "复制到受体身体"})
+		slots.append({"id": "copy_consciousness", "label": "Copy Mind", "hint": "Copy into recipient body"})
 	if active_ids.has("tech_consciousness_migration") and stage >= 7:
-		slots.append({"id": "transfer", "label": "意识迁移", "hint": "迁移并终止旧身体"})
+		slots.append({"id": "transfer", "label": "Transfer Mind", "hint": "Transfer and terminate old body"})
 	return slots
 
 
@@ -2236,7 +2236,7 @@ func _refresh_inspector() -> void:
 		return
 	if inspector_panel != null:
 		inspector_panel.visible = true
-	inspector_box.add_child(_label("检查", 30, Color(0.95, 0.84, 0.52)))
+	inspector_box.add_child(_label("Inspect", 30, Color(0.95, 0.84, 0.52)))
 	if selected_kind == "research":
 		_refresh_research_inspector()
 		return
@@ -2248,55 +2248,55 @@ func _refresh_inspector() -> void:
 		return
 	var selected := _find_member(selected_id)
 	if selected.is_empty():
-		inspector_box.add_child(_empty_text("点一张桌面卡，或把卡拖进槽。"))
+		inspector_box.add_child(_empty_text("Click a desk card, or drag a card into a slot."))
 		return
 	if opening:
 		var is_self := str(selected.get("id", "")) == str(data.get("protagonist_id", ""))
-		inspector_box.add_child(_label("这具身体" if is_self else str(selected.get("tag", "个体")), 30, Color(0.94, 0.95, 1.0)))
-		inspector_box.add_child(_label("%s｜%d岁｜%s" % [
+		inspector_box.add_child(_label("This body" if is_self else str(selected.get("tag", "Individual")), 30, Color(0.94, 0.95, 1.0)))
+		inspector_box.add_child(_label("%s | %d y.o. | %s" % [
 			str(selected.get("name", selected_id)),
 			int(selected.get("age", 0)),
-			"存活" if bool(selected.get("alive", true)) else "死亡",
+			"Alive" if bool(selected.get("alive", true)) else "Dead",
 		], 22, Color(0.82, 0.87, 0.96)))
-		# 检查面板也跟视角按钮走，别一上来堆数字。
+		# Inspector follows view toggles; don't dump numbers upfront.
 		if is_self:
 			if bool(desk_view_modes.get("health", false)) and _desk_view_is_unlocked("health"):
-				inspector_box.add_child(_label("健康 %s%%" % _fmt(float(selected.get("health", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
-			inspector_box.add_child(_label("资金 %s（见资金卡）" % _fmt(float(data.get("opening_funds", selected.get("energy", 0.0)))), 22, Color(0.82, 0.87, 0.96)))
+				inspector_box.add_child(_label("Health %s%%" % _fmt(float(selected.get("health", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
+			inspector_box.add_child(_label("Funds %s (see funds card)" % _fmt(float(data.get("opening_funds", selected.get("energy", 0.0)))), 22, Color(0.82, 0.87, 0.96)))
 		else:
 			if bool(desk_view_modes.get("health", false)) and _desk_view_is_unlocked("health"):
-				inspector_box.add_child(_label("健康 %s%%" % _fmt(float(selected.get("health", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
+				inspector_box.add_child(_label("Health %s%%" % _fmt(float(selected.get("health", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
 			if bool(desk_view_modes.get("resource", false)) and _desk_view_is_unlocked("resource"):
-				inspector_box.add_child(_label("资源 %s" % _fmt(float(selected.get("energy", 0.0))), 22, Color(0.82, 0.87, 0.96)))
+				inspector_box.add_child(_label("Resources %s" % _fmt(float(selected.get("energy", 0.0))), 22, Color(0.82, 0.87, 0.96)))
 			if bool(desk_view_modes.get("fertility", false)) and _desk_view_is_unlocked("fertility"):
-				inspector_box.add_child(_label("生育 %s%%" % _fmt(float(selected.get("fertility", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
+				inspector_box.add_child(_label("Fertility %s%%" % _fmt(float(selected.get("fertility", 1.0)) * 100.0), 22, Color(0.82, 0.87, 0.96)))
 			if bool(desk_view_modes.get("kinship_self", false)) and _desk_view_is_unlocked("kinship_self") and selected.has("expected_child_r"):
-				inspector_box.add_child(_label("预计子代 R %s" % _fmt(float(selected.get("expected_child_r", 0.0))), 22, Color(0.92, 0.70, 0.55)))
+				inspector_box.add_child(_label("Expected offspring R %s" % _fmt(float(selected.get("expected_child_r", 0.0))), 22, Color(0.92, 0.70, 0.55)))
 			if bool(desk_view_modes.get("own_inbreeding", false)) and _desk_view_is_unlocked("own_inbreeding") and selected.has("pair_inbreeding"):
-				inspector_box.add_child(_label("配对近交 F %s" % _fmt(float(selected.get("pair_inbreeding", 0.0))), 22, Color(0.92, 0.70, 0.55)))
+				inspector_box.add_child(_label("Pair inbreeding F %s" % _fmt(float(selected.get("pair_inbreeding", 0.0))), 22, Color(0.92, 0.70, 0.55)))
 		if bool(desk_view_modes.get("fitness", false)) and _desk_view_is_unlocked("fitness"):
-			inspector_box.add_child(_label("适合度 %s" % _fmt(float(selected.get("fitness", 0.0))), 22, Color(0.90, 0.86, 0.55)))
+			inspector_box.add_child(_label("Fitness %s" % _fmt(float(selected.get("fitness", 0.0))), 22, Color(0.90, 0.86, 0.55)))
 		if bool(desk_view_modes.get("kinship_self", false)) and _desk_view_is_unlocked("kinship_self"):
-			inspector_box.add_child(_label("亲缘 R %s" % _fmt(float(selected.get("relationship", 0.0))), 22, Color(0.92, 0.70, 0.55)))
+			inspector_box.add_child(_label("Kinship R %s" % _fmt(float(selected.get("relationship", 0.0))), 22, Color(0.92, 0.70, 0.55)))
 		if bool(desk_view_modes.get("own_inbreeding", false)) and _desk_view_is_unlocked("own_inbreeding"):
-			inspector_box.add_child(_label("近交 F %s" % _fmt(float(selected.get("inbreeding", 0.0))), 22, Color(0.92, 0.70, 0.55)))
+			inspector_box.add_child(_label("Inbreeding F %s" % _fmt(float(selected.get("inbreeding", 0.0))), 22, Color(0.92, 0.70, 0.55)))
 		if is_self:
-			inspector_box.add_child(_label("拖进【生长】养身体（主要）；零工进【工作】只是偶尔补一点生活费。", 20, Color(0.86, 0.82, 0.62)))
+			inspector_box.add_child(_label("Drag into [Growth] to tend the body (main path); Menial into [Work] only tops up living costs.", 20, Color(0.86, 0.82, 0.62)))
 		else:
-			inspector_box.add_child(_label("可拖进【给予】或【生殖】。更多数字需解锁视角后点开左侧按钮。", 20, Color(0.86, 0.82, 0.62)))
+			inspector_box.add_child(_label("Drag into [Give] or [Breed]. More stats need unlocked views via left toggles.", 20, Color(0.86, 0.82, 0.62)))
 		return
 	inspector_box.add_child(_label(str(selected.get("name", selected_id)), 30, Color(0.94, 0.95, 1.0)))
 	var lines := [
-		"%d岁｜%s" % [int(selected.get("age", 0)), "存活" if bool(selected.get("alive", true)) else "死亡"],
-		"健康 %s%%｜生育 %s%%" % [_fmt(float(selected.get("health", 1.0)) * 100.0), _fmt(float(selected.get("fertility", 1.0)) * 100.0)],
-		"资源 %s" % _fmt(float(selected.get("energy", 0.0))),
-		"亲缘 R %s｜近交 F %s" % [_fmt(float(selected.get("relationship", 0.0))), _fmt(float(selected.get("inbreeding", 0.0)))],
-		"适合度 %s" % _fmt(float(selected.get("fitness", 0.0))),
-		"死亡风险 %s" % str(selected.get("risk", "-")),
+		"%d y.o. | %s" % [int(selected.get("age", 0)), "Alive" if bool(selected.get("alive", true)) else "Dead"],
+		"Health %s%% | Fertility %s%%" % [_fmt(float(selected.get("health", 1.0)) * 100.0), _fmt(float(selected.get("fertility", 1.0)) * 100.0)],
+		"Resources %s" % _fmt(float(selected.get("energy", 0.0))),
+		"Kinship R %s | Inbreeding F %s" % [_fmt(float(selected.get("relationship", 0.0))), _fmt(float(selected.get("inbreeding", 0.0)))],
+		"Fitness %s" % _fmt(float(selected.get("fitness", 0.0))),
+		"Death risk %s" % str(selected.get("risk", "-")),
 	]
 	for line in lines:
 		inspector_box.add_child(_label(line, 22, Color(0.82, 0.87, 0.96)))
-	var hint := _label("能做什么：拖到【生长】自救/照料，拖到【给予】投入资源，候选对象可拖到【生殖】创建子代。", 20, Color(0.86, 0.82, 0.62))
+	var hint := _label("Actions: drag to [Growth] for self-care, [Give] to invest resources, candidates to [Breed] for offspring.", 20, Color(0.86, 0.82, 0.62))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspector_box.add_child(hint)
 
@@ -2304,7 +2304,7 @@ func _refresh_inspector() -> void:
 func _refresh_research_inspector() -> void:
 	var item := _selected_research_item()
 	if item.is_empty():
-		inspector_box.add_child(_empty_text("点一张桌上的科技卡，或打开「科技树」。"))
+		inspector_box.add_child(_empty_text("Click a desk tech card, or open the Tech Tree."))
 		return
 	var tech_id := str(item.get("id", ""))
 	var blocks := ResearchStoryArchive.inspector_blocks(tech_id)
@@ -2328,8 +2328,8 @@ func _refresh_research_inspector() -> void:
 				inspector_box.add_child(body)
 			_:
 				pass
-	var status := "已完成" if bool(item.get("done", false)) else ("可投入" if bool(item.get("available", false)) else "未开放")
-	inspector_box.add_child(_label("%s｜进度 %d/%d｜每周期 %s" % [
+	var status := "Complete" if bool(item.get("done", false)) else ("Ready" if bool(item.get("available", false)) else "Locked")
+	inspector_box.add_child(_label("%s | Progress %d/%d | per cycle %s" % [
 		status,
 		int(item.get("progress_cycles", 0)),
 		int(item.get("required_cycles", 7)),
@@ -2337,21 +2337,21 @@ func _refresh_research_inspector() -> void:
 	], 20, Color(0.92, 0.88, 0.70)))
 	var prereqs: Array = item.get("prerequisites", []) as Array
 	if not prereqs.is_empty():
-		var pre := _label("前置：%s" % "、".join(PackedStringArray(prereqs)), 17, Color(0.70, 0.74, 0.82))
+		var pre := _label("Requires: %s" % "、".join(PackedStringArray(prereqs)), 17, Color(0.70, 0.74, 0.82))
 		pre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inspector_box.add_child(pre)
 	var unlocks: Array = item.get("unlocks", []) as Array
 	if not unlocks.is_empty():
-		var nxt := _label("完成后可能上桌：%s" % "、".join(PackedStringArray(unlocks)), 17, Color(0.70, 0.74, 0.82))
+		var nxt := _label("May appear after: %s" % "、".join(PackedStringArray(unlocks)), 17, Color(0.70, 0.74, 0.82))
 		nxt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inspector_box.add_child(nxt)
 	var mech := str(item.get("mechanics", ""))
 	if not mech.is_empty():
-		inspector_box.add_child(_label("功能", 18, Color(0.95, 0.84, 0.52)))
+		inspector_box.add_child(_label("Effect", 18, Color(0.95, 0.84, 0.52)))
 		var mech_lbl := _label(mech, 18, Color(0.78, 0.84, 0.94))
 		mech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inspector_box.add_child(mech_lbl)
-	inspector_box.add_child(_label("拖进【科研】推进；7/7 完成。下游会在前置完成后自己上桌。", 18, Color(0.86, 0.82, 0.62)))
+	inspector_box.add_child(_label("Drag into [Research] to advance; 7/7 completes. Downstream appears when prerequisites finish.", 18, Color(0.86, 0.82, 0.62)))
 
 
 func _refresh_resource_inspector() -> void:
@@ -2359,22 +2359,22 @@ func _refresh_resource_inspector() -> void:
 	var opening := str(data.get("desk_mode", "full")) == "opening"
 	var amount := float(data.get("opening_funds", protagonist.get("energy", 0.0))) if opening else float(protagonist.get("energy", 0.0))
 	if opening:
-		inspector_box.add_child(_label("资金", 30, Color(0.94, 0.95, 1.0)))
-		inspector_box.add_child(_label("当前：%s（允许为负）" % _fmt(amount), 24, Color(0.95, 0.84, 0.52)))
-		var opening_body := _label("生活费。轻量。【生存】每周期略取一点。核心不靠攒钱，靠【生长】与【生殖】。", 21, Color(0.78, 0.84, 0.94))
+		inspector_box.add_child(_label("Funds", 30, Color(0.94, 0.95, 1.0)))
+		inspector_box.add_child(_label("Current: %s (negative allowed)" % _fmt(amount), 24, Color(0.95, 0.84, 0.52)))
+		var opening_body := _label("Living costs. Light touch. [Survival] takes a little each cycle. Progress is [Growth] and [Breed], not hoarding.", 21, Color(0.78, 0.84, 0.94))
 		opening_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inspector_box.add_child(opening_body)
 		return
-	inspector_box.add_child(_label("资金", 30, Color(0.94, 0.95, 1.0)))
-	inspector_box.add_child(_label("当前：%s（允许为负）" % _fmt(amount), 24, Color(0.95, 0.84, 0.52)))
-	var body := _label("主角当前可调动资金。拖科技卡进【科研】时，会在计时完成后按规则扣除。", 21, Color(0.78, 0.84, 0.94))
+	inspector_box.add_child(_label("Funds", 30, Color(0.94, 0.95, 1.0)))
+	inspector_box.add_child(_label("Current: %s (negative allowed)" % _fmt(amount), 24, Color(0.95, 0.84, 0.52)))
+	var body := _label("Funds the protagonist can spend. Tech cards in [Research] deduct per rules when the timer ends.", 21, Color(0.78, 0.84, 0.94))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspector_box.add_child(body)
 
 
 func _refresh_job_inspector() -> void:
-	inspector_box.add_child(_label("零工", 30, Color(0.94, 0.95, 1.0)))
-	var body := _label("工具卡（可重复使用）。拖进【工作】后会暂时离开桌面，计时结束后归还，并换取资金。", 21, Color(0.78, 0.84, 0.94))
+	inspector_box.add_child(_label("Menial", 30, Color(0.94, 0.95, 1.0)))
+	var body := _label("Tool card (reusable). Leaves the desk in [Work], returns when done, trades for funds.", 21, Color(0.78, 0.84, 0.94))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspector_box.add_child(body)
 
@@ -2383,36 +2383,36 @@ func _person_text(info: Dictionary, tag: String) -> String:
 	var lines: Array[String] = []
 	lines.append(tag)
 	lines.append(str(info.get("name", info.get("id", ""))))
-	lines.append("%d岁｜%s" % [int(info.get("age", 0)), "存活" if bool(info.get("alive", true)) else "死亡"])
-	# 数字默认隐藏；解锁后用左侧视角按钮点开才显示。
+	lines.append("%d y.o. | %s" % [int(info.get("age", 0)), "Alive" if bool(info.get("alive", true)) else "Dead"])
+	# Stats hidden by default; unlock and toggle left view buttons to show.
 	if bool(desk_view_modes.get("kinship_self", false)) and _desk_view_is_unlocked("kinship_self"):
-		lines.append("亲缘 R %s" % _fmt(float(info.get("relationship", 0.0))))
+		lines.append("Kinship R %s" % _fmt(float(info.get("relationship", 0.0))))
 	if bool(desk_view_modes.get("kinship_selected", false)) and _desk_view_is_unlocked("kinship_selected"):
-		lines.append("与选中亲缘 R %s" % _fmt(float(info.get("relationship", 0.0))))
+		lines.append("Kinship to selected R %s" % _fmt(float(info.get("relationship", 0.0))))
 	if bool(desk_view_modes.get("own_inbreeding", false)) and _desk_view_is_unlocked("own_inbreeding"):
-		lines.append("近交 F %s" % _fmt(float(info.get("inbreeding", 0.0))))
+		lines.append("Inbreeding F %s" % _fmt(float(info.get("inbreeding", 0.0))))
 	if bool(desk_view_modes.get("resource", false)) and _desk_view_is_unlocked("resource"):
-		lines.append("资源 %s" % _fmt(float(info.get("energy", 0.0))))
+		lines.append("Resources %s" % _fmt(float(info.get("energy", 0.0))))
 	if bool(desk_view_modes.get("health", false)) and _desk_view_is_unlocked("health"):
-		lines.append("健康 %s%%" % _fmt(float(info.get("health", 1.0)) * 100.0))
+		lines.append("Health %s%%" % _fmt(float(info.get("health", 1.0)) * 100.0))
 	if bool(desk_view_modes.get("fertility", false)) and _desk_view_is_unlocked("fertility"):
-		lines.append("生育 %s%%" % _fmt(float(info.get("fertility", 1.0)) * 100.0))
+		lines.append("Fertility %s%%" % _fmt(float(info.get("fertility", 1.0)) * 100.0))
 	if bool(desk_view_modes.get("fitness", false)) and _desk_view_is_unlocked("fitness"):
-		lines.append("适合度 %s" % _fmt(float(info.get("fitness", 0.0))))
+		lines.append("Fitness %s" % _fmt(float(info.get("fitness", 0.0))))
 	if bool(desk_view_modes.get("own_consciousness", false)) and _desk_view_is_unlocked("own_consciousness"):
 		var ctrl := str(info.get("controller_faction_id", info.get("id", "")))
 		var mine := str(data.get("protagonist_id", ""))
-		lines.append("意识：%s" % ("我方" if ctrl == mine or not bool(info.get("consciousness_departed", false)) else "已离开"))
+		lines.append("Mind: %s" % ("Ours" if ctrl == mine or not bool(info.get("consciousness_departed", false)) else "Departed"))
 	if bool(desk_view_modes.get("all_consciousness", false)) and _desk_view_is_unlocked("all_consciousness"):
-		lines.append("势力 %s" % str(info.get("controller_faction_id", "-")))
+		lines.append("Faction %s" % str(info.get("controller_faction_id", "-")))
 	if bool(desk_view_modes.get("strategy_plane", false)) and _desk_view_is_unlocked("strategy_plane"):
-		lines.append("策略平面已开（详见图）")
-	# 婚配预测数字也走视角：解锁并点开后才写上卡。
+		lines.append("Strategy plane open (see chart)")
+	# Mate prediction stats follow view toggles: card text only after unlock + toggle.
 	if bool(desk_view_modes.get("kinship_self", false)) and _desk_view_is_unlocked("kinship_self") and info.has("expected_child_r"):
-		lines.append("预计子代 R %s" % _fmt(float(info.get("expected_child_r", 0.0))))
+		lines.append("Expected offspring R %s" % _fmt(float(info.get("expected_child_r", 0.0))))
 	if bool(desk_view_modes.get("own_inbreeding", false)) and _desk_view_is_unlocked("own_inbreeding") and info.has("pair_inbreeding"):
-		lines.append("配对近交 F %s" % _fmt(float(info.get("pair_inbreeding", 0.0))))
-	# 不把 reason 印到卡面：里面常夹带 R/F，会绕过视角开关。
+		lines.append("Pair inbreeding F %s" % _fmt(float(info.get("pair_inbreeding", 0.0))))
+	# Don't print reason on card face — often embeds R/F and bypasses view toggles.
 	return "\n".join(PackedStringArray(lines))
 
 
@@ -2435,11 +2435,11 @@ func _build_desk_view_toggles() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
-	box.add_child(_label("视角", 16, Color(0.78, 0.84, 0.92)))
-	var tip := _label("因需要出现。点开后数字才写到卡上。", 12, Color(0.62, 0.68, 0.76))
+	box.add_child(_label("Views", 16, Color(0.78, 0.84, 0.92)))
+	var tip := _label("Appear as needed. Toggle on to write numbers onto cards.", 12, Color(0.62, 0.68, 0.76))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(tip)
-	# 视角随「需要」或对应科技解锁；分组只按常见关联。
+	# Views unlock on need or matching tech; groups by common association.
 	var any_unlocked := false
 	var shown_body := false
 	var shown_kin := false
@@ -2449,13 +2449,13 @@ func _build_desk_view_toggles() -> void:
 		if not unlocked:
 			continue
 		if mode in ["health", "fertility", "resource"] and not shown_body:
-			box.add_child(_label("— 身体 —", 12, Color(0.70, 0.78, 0.55)))
+			box.add_child(_label("— Body —", 12, Color(0.70, 0.78, 0.55)))
 			shown_body = true
 		if mode in ["kinship_self", "own_inbreeding", "kinship_selected", "fitness", "strategy_plane"] and not shown_kin:
-			box.add_child(_label("— 亲缘/谱系 —", 12, Color(0.55, 0.72, 0.55)))
+			box.add_child(_label("— Kinship —", 12, Color(0.55, 0.72, 0.55)))
 			shown_kin = true
 		if mode in ["own_consciousness", "all_consciousness"] and not shown_mind:
-			box.add_child(_label("— 意识 —", 12, Color(0.72, 0.62, 0.88)))
+			box.add_child(_label("— Mind —", 12, Color(0.72, 0.62, 0.88)))
 			shown_mind = true
 		any_unlocked = true
 		var btn := Button.new()
@@ -2490,37 +2490,37 @@ func _rebuild_member_card_texts() -> void:
 		var info := _find_member(token.payload_id)
 		if info.is_empty():
 			continue
-		# 开局插图卡：只改副标题/提示，别往按钮正文里堆字。
+		# Opening illustrated cards: subtitle/tooltip only; don't stack text on button body.
 		var sub := token.get_node_or_null("CardSubtitle") as Label
 		if sub != null:
 			if str(info.get("id", "")) == str(data.get("protagonist_id", "")):
 				_update_body_card_status()
 			else:
-				var tag2 := "近亲"
+				var tag2 := "Kin"
 				var raw2 := str(info.get("tag", ""))
-				if raw2.contains("婚配"):
-					tag2 = "可婚配"
-				elif raw2.contains("子代"):
-					tag2 = "子代"
-				elif raw2.contains("意识") or raw2.contains("受控"):
-					tag2 = "意识"
-				sub.text = "%s｜%d岁｜%s" % [
+				if raw2.contains("Mate"):
+					tag2 = "Mate"
+				elif raw2.contains("Offspring"):
+					tag2 = "Offspring"
+				elif raw2.contains("Mind") or raw2.contains("Controlled"):
+					tag2 = "Mind"
+				sub.text = "%s | %d y.o. | %s" % [
 					tag2,
 					int(info.get("age", 0)),
-					"存活" if bool(info.get("alive", true)) else "死亡",
+					"Alive" if bool(info.get("alive", true)) else "Dead",
 				]
 				token.tooltip_text = _person_text(info, tag2)
 			continue
-		var tag := "近亲"
+		var tag := "Kin"
 		var raw_tag := str(info.get("tag", ""))
-		if raw_tag.contains("婚配"):
-			tag = "可婚配"
-		elif raw_tag.contains("子代"):
-			tag = "子代"
-		elif raw_tag.contains("意识") or raw_tag.contains("受控"):
-			tag = "意识"
+		if raw_tag.contains("Mate"):
+			tag = "Mate"
+		elif raw_tag.contains("Offspring"):
+			tag = "Offspring"
+		elif raw_tag.contains("Mind") or raw_tag.contains("Controlled"):
+			tag = "Mind"
 		elif str(info.get("id", "")) == str(data.get("protagonist_id", "")):
-			tag = "自己"
+			tag = "Self"
 		token.text = _person_text(info, tag)
 
 
@@ -2542,8 +2542,8 @@ func _ensure_task_list_panel() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
 	margin.add_child(root)
-	root.add_child(_label("任务列表", 26, Color(0.94, 0.95, 0.98)))
-	var tip := _label("点一项可跳到该任务的标准局面。", 16, Color(0.72, 0.78, 0.86))
+	root.add_child(_label("Task list", 26, Color(0.94, 0.95, 0.98)))
+	var tip := _label("Click an entry to jump to that task's standard setup.", 16, Color(0.72, 0.78, 0.86))
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(tip)
 	var scroll := ScrollContainer.new()
@@ -2593,11 +2593,11 @@ func _toggle_task_list_panel() -> void:
 func _card_accent(info: Dictionary) -> Color:
 	if not bool(info.get("alive", true)):
 		return Color(0.55, 0.55, 0.60, 0.88)
-	if str(info.get("tag", "")) == "婚配候选":
+	if str(info.get("tag", "")) == "Mate candidate":
 		return Color(0.40, 0.86, 1.0, 1.0)
-	if str(info.get("tag", "")) == "子代":
+	if str(info.get("tag", "")) == "Offspring":
 		return Color(0.55, 1.0, 0.58, 1.0)
-	if str(info.get("tag", "")) == "受控身体":
+	if str(info.get("tag", "")) == "Controlled body":
 		return Color(0.92, 0.38, 1.0, 1.0)
 	if str(info.get("id", "")) == str(data.get("protagonist_id", "")):
 		return Color(1.0, 0.22, 0.18, 1.0)
@@ -2628,9 +2628,9 @@ func _payload_name(payload_id: String, payload_kind: String) -> String:
 				return str(info.get("name", payload_id))
 		return payload_id
 	if payload_kind == "resource":
-		return "资金"
+		return "Funds"
 	if payload_kind == "job":
-		return "零工"
+		return "Menial"
 	var member := _find_member(payload_id)
 	return str(member.get("name", payload_id)) if not member.is_empty() else payload_id
 
@@ -2664,71 +2664,71 @@ func _find_member(member_id: String) -> Dictionary:
 func _process_caption(action_id: String) -> String:
 	match action_id:
 		"work":
-			return "做零工换取白昼"
+			return "Menial labor for daylight"
 		"growth":
-			return "把资金投入生长" if str(data.get("desk_mode", "full")) == "opening" else "把资源转成生存时间"
+			return "Commit funds to growth" if str(data.get("desk_mode", "full")) == "opening" else "Convert resources to survival time"
 		"give":
-			return "把资源投入到关系对象"
+			return "Invest resources in a relation"
 		"reproduce", "negotiate":
-			return "主角与这个对象尝试生育"
+			return "Protagonist attempts breeding with this one"
 		"research":
-			return "研究这张科技卡"
+			return "Research this tech card"
 		"copy_consciousness":
-			return "评估同意、补偿和意识同一性"
+			return "Weigh consent, compensation, and identity"
 		"transfer":
-			return "评估迁移收益与旧身体终止"
+			return "Weigh transfer gain against terminating the old body"
 		"outsider", "recruit_outsider":
-			return "招募对象"
-	return "处理"
+			return "Recruit"
+	return "Processing"
 
 
 func _process_caption_for_payload(action_id: String, payload_id: String, payload_kind: String) -> String:
 	var payload_name := _payload_name(payload_id, payload_kind)
 	match action_id:
 		"work":
-			return "用 %s 换取资金" % payload_name
+			return "Trade %s for funds" % payload_name
 		"growth":
 			if payload_kind == "resource":
-				return "把资金投入生长（计时后生效）"
-			return "%s 进入生长/照料流程" % payload_name
+				return "Commit funds to growth (applies when timer ends)"
+			return "%s enters growth/tending" % payload_name
 		"give":
-			return "向 %s 投入资源，当前转化为照料" % payload_name
+			return "Invest resources in %s — tending for now" % payload_name
 		"reproduce", "negotiate":
-			return "主角 + %s：尝试创建子代" % payload_name
+			return "Protagonist + %s: attempt offspring" % payload_name
 		"research":
-			return "研究 %s：计时结束后推进一个周期" % payload_name
+			return "Research %s: one cycle when timer ends" % payload_name
 		"copy_consciousness":
-			return "复制意识到 %s" % payload_name
+			return "Copy mind into %s" % payload_name
 		"transfer":
-			return "迁移意识到 %s，旧身体会死亡" % payload_name
+			return "Transfer mind to %s; old body dies" % payload_name
 	return _process_caption(action_id)
 
 
 func _action_name(action_id: String) -> String:
 	match action_id:
 		"work":
-			return "工作"
+			return "Work"
 		"survival":
-			return "生存"
+			return "Survival"
 		"growth":
-			return "生长"
+			return "Growth"
 		"give":
-			return "给予"
+			return "Give"
 		"reproduce", "negotiate":
-			return "生殖"
+			return "Breed"
 		"research":
-			return "科研"
+			return "Research"
 		"outsider", "recruit_outsider":
-			return "招募对象"
+			return "Recruit"
 		"copy_consciousness":
-			return "意识复制"
+			return "Copy Mind"
 		"transfer":
-			return "意识迁移"
+			return "Transfer Mind"
 	return action_id
 
 
 func _set_message(text: String) -> void:
-	# 开局顶栏中间是任务系统，不被操作反馈盖掉。
+	# Opening top bar center is task system; action feedback must not overwrite.
 	if str(data.get("desk_mode", "full")) == "opening":
 		return
 	if message_label != null:
@@ -2755,37 +2755,37 @@ func _ensure_bottom_chrome() -> void:
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
 
-	# 左下：快捷聚焦（对照密教底栏）。健康数字不在这里常驻，走左侧视角。
-	var health_btn := _chrome_btn("身体")
+	# Bottom-left: quick focus (Cultist-style bar). Health numbers live in left view toggles.
+	var health_btn := _chrome_btn("Body")
 	health_btn.custom_minimum_size = Vector2(100, 46)
 	health_btn.pressed.connect(func() -> void: _focus_desk_card("member"))
 	row.add_child(health_btn)
 	status_health_lbl = health_btn
 
-	var funds_btn := _chrome_btn("资金")
+	var funds_btn := _chrome_btn("Funds")
 	funds_btn.custom_minimum_size = Vector2(130, 46)
 	funds_btn.pressed.connect(func() -> void: _focus_desk_card("resource"))
 	row.add_child(funds_btn)
 	status_daylight_lbl = funds_btn
 
-	var job_btn := _chrome_btn("零工")
+	var job_btn := _chrome_btn("Menial")
 	job_btn.custom_minimum_size = Vector2(100, 46)
 	job_btn.pressed.connect(func() -> void: _focus_desk_card("job"))
 	row.add_child(job_btn)
 
-	status_speed_lbl = _label("速度 1x", 20, Color(0.78, 0.88, 0.96))
+	status_speed_lbl = _label("Speed 1x", 20, Color(0.78, 0.88, 0.96))
 	status_speed_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_speed_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(status_speed_lbl)
 
-	# 右下：暂停 / 普通 / 快进
-	pause_btn = _chrome_btn("暂停 [SPACE]")
+	# Bottom-right: pause / normal / fast-forward
+	pause_btn = _chrome_btn("Pause [SPACE]")
 	pause_btn.pressed.connect(_toggle_desk_pause)
 	row.add_child(pause_btn)
-	normal_speed_btn = _chrome_btn("普通速度 [N]")
+	normal_speed_btn = _chrome_btn("Normal speed [N]")
 	normal_speed_btn.pressed.connect(func() -> void: _set_desk_speed_index(1))
 	row.add_child(normal_speed_btn)
-	fast_speed_btn = _chrome_btn("快进 [M]")
+	fast_speed_btn = _chrome_btn("Fast-forward [M]")
 	fast_speed_btn.pressed.connect(func() -> void:
 		var next_index := 2 if desk_speed_index < 2 else mini(desk_speed_index + 1, DESK_SPEEDS.size() - 1)
 		_set_desk_speed_index(next_index)
@@ -2809,19 +2809,19 @@ func _focus_desk_card(kind: String) -> void:
 			inspector_panel.visible = true
 		_refresh_inspector()
 		token.move_to_front()
-		_set_message("已选中：%s" % _selected_name())
+		_set_message("Selected: %s" % _selected_name())
 		return
-	_set_message("桌面上还没有对应的卡。")
+	_set_message("No matching card on the desk yet.")
 
 
 func _verb_fallback_glyph(action_id: String) -> String:
 	match action_id:
 		"work":
-			return "工"
+			return "W"
 		"survival":
 			return "♥"
 		"growth":
-			return "芽"
+			return "+"
 	return "·"
 
 
@@ -2859,7 +2859,7 @@ func _animate_card_into_drop(
 		if on_done.is_valid():
 			on_done.call()
 		return
-	# 只打断同一槽的飞入，绝不打断生存吸附或其他槽。
+	# Kill only this slot's fly-in; never interrupt survival absorb or other slots.
 	var prev_fly := slot_fly_tweens.get(action_id, null) as Tween
 	if prev_fly != null and is_instance_valid(prev_fly):
 		prev_fly.kill()
@@ -2937,7 +2937,7 @@ func _put_icon_in_drop(action_id: String, icon_path: String, label_text: String 
 		mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		drop_slot.add_child(mark)
 	drop_slot.add_theme_stylebox_override("panel", _style(Color(0.16, 0.12, 0.04, 0.98), Color(0.98, 0.78, 0.28, 1.0), 2, 6))
-	drop_slot.tooltip_text = label_text if not label_text.is_empty() else "槽内物品"
+	drop_slot.tooltip_text = label_text if not label_text.is_empty() else "Item in slot"
 
 
 func _clear_drop_icon(action_id: String) -> void:
@@ -2954,12 +2954,12 @@ func _clear_drop_icon(action_id: String) -> void:
 func _put_fund_coin_in_drop(drop_slot: Panel) -> void:
 	if drop_slot == null:
 		return
-	# 兼容旧调用：转成通用写入。
+	# Legacy call: route to generic write.
 	for key in slot_drop_panels.keys():
 		if slot_drop_panels[key] == drop_slot:
-			_put_icon_in_drop(str(key), "res://assets/cards/daylight.png", "资金")
+			_put_icon_in_drop(str(key), "res://assets/cards/daylight.png", "Funds")
 			return
-	_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "资金")
+	_put_icon_in_drop("survival", "res://assets/cards/daylight.png", "Funds")
 
 
 func _chrome_btn(text: String) -> Button:
@@ -2979,13 +2979,13 @@ func _refresh_bottom_chrome() -> void:
 	var protagonist := data.get("protagonist", {}) as Dictionary
 	var funds := float(data.get("opening_funds", protagonist.get("energy", 0.0)))
 	if status_health_lbl != null:
-		status_health_lbl.text = "身体"
+		status_health_lbl.text = "Body"
 	if status_daylight_lbl != null:
-		status_daylight_lbl.text = "资金 %s" % _fmt(funds)
+		status_daylight_lbl.text = "Funds %s" % _fmt(funds)
 	if status_speed_lbl != null:
-		status_speed_lbl.text = "速度 %sx%s" % [_fmt(desk_speed), " · 暂停" if desk_paused else ""]
+		status_speed_lbl.text = "Speed %sx%s" % [_fmt(desk_speed), " · paused" if desk_paused else ""]
 	if pause_btn != null:
-		pause_btn.text = "继续游戏 [SPACE]" if desk_paused else "暂停 [SPACE]"
+		pause_btn.text = "Resume [SPACE]" if desk_paused else "Pause [SPACE]"
 		pause_btn.add_theme_stylebox_override(
 			"normal",
 			_style(
@@ -3017,7 +3017,7 @@ func _refresh_bottom_chrome() -> void:
 				18
 			)
 		)
-		fast_speed_btn.text = "快进 %sx [M]" % _fmt(desk_speed) if is_fast else "快进 [M]"
+		fast_speed_btn.text = "Fast-forward %sx [M]" % _fmt(desk_speed) if is_fast else "Fast-forward [M]"
 
 
 func _toggle_desk_pause() -> void:
@@ -3025,7 +3025,7 @@ func _toggle_desk_pause() -> void:
 	_apply_desk_time_scale()
 	_refresh_bottom_chrome()
 	desk_pause_changed.emit(desk_paused)
-	_set_message("已暂停。" if desk_paused else "继续。")
+	_set_message("Paused." if desk_paused else "Continue。")
 
 
 func _set_desk_speed_index(index: int) -> void:
@@ -3037,7 +3037,7 @@ func _set_desk_speed_index(index: int) -> void:
 	_apply_desk_time_scale()
 	_refresh_bottom_chrome()
 	desk_speed_changed.emit(desk_speed)
-	_set_message("速度：%sx" % _fmt(desk_speed))
+	_set_message("Speed: %sx" % _fmt(desk_speed))
 
 
 func _sync_desk_speed_from_value(speed: float) -> void:
@@ -3088,10 +3088,10 @@ func _refresh_slot_timers() -> void:
 			timer.text = ""
 			continue
 		if desk_paused:
-			timer.text = "暂停"
+			timer.text = "Paused"
 			continue
 		var remaining := (1.0 - float(progress.value)) * duration / maxf(desk_speed, 0.01)
-		timer.text = "%.1f 秒" % remaining
+		timer.text = "%.1f s" % remaining
 
 
 func _load_texture(path: String) -> Texture2D:

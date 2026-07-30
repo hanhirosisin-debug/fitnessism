@@ -1,13 +1,13 @@
 class_name OpeningChapterRules
 extends RefCounted
 
-## 开局身体段已并入 OpeningCampaignCurriculum。
-## 保留本文件供旧存档/测试兼容；新开局以课程为准。
+## Opening body segment is now part of OpeningCampaignCurriculum.
+## This file remains for old saves/tests compatibility; new openings follow the curriculum.
 
 const HINTS := {
-	1: "身体会消耗。先让它撑住。",
-	2: "生长：争取更多时间。",
-	3: "时间在走：只守这一具壳，不够久。",
+	1: "The body burns resources. Keep it steady first.",
+	2: "Growth: buy more time.",
+	3: "Time is moving: guarding this shell alone will not last long enough.",
 }
 
 
@@ -35,7 +35,7 @@ static func act_line(act: int) -> String:
 
 
 static func try_advance(state: Dictionary, _health: float, _funds: float) -> Dictionary:
-	# 进度由 OpeningCampaignCurriculum 驱动；此处不再自动切幕。
+	# Progress is driven by OpeningCampaignCurriculum; no automatic act switching here.
 	return state.duplicate(true)
 
 
@@ -45,7 +45,7 @@ static func _finish_body(state: Dictionary, collapsed: bool) -> Dictionary:
 	state["done"] = false
 	state["banner"] = ""
 	if collapsed:
-		state["line"] = "身体快撑不住了。时间还是会走。"
+		state["line"] = "The body is barely holding on. Time still moves."
 	else:
 		state["line"] = HINTS[3]
 	return state
@@ -63,13 +63,13 @@ static func _set_act(state: Dictionary, act: int) -> Dictionary:
 static func ending_text(state: Dictionary, final_fitness: float, health: float, alive: bool) -> String:
 	var baseline := float(state.get("baseline_fitness", 0.0))
 	var delta := final_fitness - baseline
-	var body_line := "身体还在喘。" if alive and health > 0.42 else "身体几乎撑不住了。"
+	var body_line := "The body is still breathing." if alive and health > 0.42 else "The body is barely holding on."
 	return "\n".join(PackedStringArray([
 		body_line,
-		"自身的「1」可以消失；适合度未必归零。",
-		"适合度：%s → %s（%s）" % [_fmt(baseline), _fmt(final_fitness), _fmt(delta)],
+		"The self's \"1\" can vanish; fitness need not drop to zero.",
+		"Fitness: %s → %s (%s)" % [_fmt(baseline), _fmt(final_fitness), _fmt(delta)],
 		"",
-		"【生存】倒计时会带走一年。",
+		"The [Survival] countdown takes away a year.",
 	]))
 
 

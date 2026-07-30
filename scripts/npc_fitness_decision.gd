@@ -35,7 +35,7 @@ static func choose_action(
 	alternatives.append({
 		"type": "rest",
 		"score": 0.012 + resource_value * 0.8,
-		"reason": "保存资源并等待更高收益机会",
+		"reason": "Conserve resources and wait for a better opportunity",
 	})
 
 	if actor_energy >= HELP_ENERGY_COST:
@@ -49,7 +49,7 @@ static func choose_action(
 			"type": "self_care",
 			"score": self_score,
 			"energy_cost": HELP_ENERGY_COST,
-			"reason": "自身五年死亡风险%s%%，治疗可保留未来繁殖机会" % FitnessGameRules.format_number(actor_death_risk * 100.0),
+			"reason": "Five-year death risk %s%%; treatment preserves future reproduction" % FitnessGameRules.format_number(actor_death_risk * 100.0),
 		})
 
 		for target_key in members.keys():
@@ -78,7 +78,7 @@ static func choose_action(
 				"target_id": target_id,
 				"score": score,
 				"energy_cost": HELP_ENERGY_COST,
-				"reason": "目标收益按亲缘R=%s折算" % FitnessGameRules.format_number(relationship),
+				"reason": "Target payoff scaled by kinship R=%s" % FitnessGameRules.format_number(relationship),
 			})
 
 	if actor_energy >= REPRODUCTION_ENERGY_COST and FitnessGameRules.reproductive_age(actor):
@@ -116,7 +116,7 @@ static func choose_action(
 				"energy_cost": REPRODUCTION_ENERGY_COST,
 				"probability": probability,
 				"child_inbreeding": child_inbreeding,
-				"reason": "预期子代收益减去近交、抚养和资源成本",
+				"reason": "Expected offspring payoff minus inbreeding, care, and resource costs",
 			})
 
 	if actor_energy >= OUTSIDER_ENERGY_COST:
@@ -128,7 +128,7 @@ static func choose_action(
 			"type": "recruit_outsider",
 			"score": outsider_score,
 			"energy_cost": OUTSIDER_ENERGY_COST,
-			"reason": "低近交配偶不足，引入新的遗传来源",
+			"reason": "Low-inbreeding mates scarce; bring in new genetic material",
 		})
 
 	if actor_energy >= TRANSFER_ENERGY_COST and (int(actor.get("age", 0)) >= 42 or actor_death_risk >= 0.045):
@@ -165,7 +165,7 @@ static func choose_action(
 				"energy_cost": TRANSFER_ENERGY_COST,
 				"identity": identity,
 				"recipient_gain": recipient_gain,
-				"reason": "衰老意识以双方遗传利益同一性换取延续",
+				"reason": "Aging consciousness trades shared genetic interest for continuation",
 			})
 
 	alternatives.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -174,7 +174,7 @@ static func choose_action(
 	var choice := alternatives[0].duplicate(true) if not alternatives.is_empty() else {
 		"type": "rest",
 		"score": 0.0,
-		"reason": "没有可执行操作",
+		"reason": "No actionable option",
 	}
 	choice["alternatives"] = alternatives
 	return choice
@@ -276,16 +276,16 @@ static func _relationship_vector_overlap(actor_id: String, target_id: String, me
 static func action_name(action_type: String) -> String:
 	match action_type:
 		"self_care":
-			return "保全自己"
+			return "Self-preservation"
 		"help":
-			return "照料亲属"
+			return "Care for kin"
 		"reproduce":
-			return "尝试繁殖"
+			return "Attempt reproduction"
 		"recruit_outsider":
-			return "接纳外来者"
+			return "Accept outsider"
 		"transfer":
-			return "意识转移"
+			return "Consciousness transfer"
 		"copy_consciousness":
-			return "意识复制"
+			return "Consciousness copy"
 		_:
-			return "保存体力"
+			return "Rest"

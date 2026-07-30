@@ -61,7 +61,7 @@ static func default_state() -> Dictionary:
 		"pending_outsider": false,
 		"pending_reproduction": false,
 		"pending_transfer": false,
-		"log": ["准备阶段：请先选择主角，然后点击开始游戏。"],
+		"log": ["Prep phase: select a protagonist, then click Start Game."],
 	}
 
 
@@ -70,7 +70,7 @@ static func normalize_state(raw: Dictionary) -> Dictionary:
 	for key in state.keys():
 		if raw.has(key):
 			state[key] = raw[key]
-	# 保留开局桌面专用账本（不在 default_state 里，避免被抹掉）。
+	# Preserve opening-desk ledger fields (not in default_state, so they are not wiped).
 	if raw.has("opening_desk_funds"):
 		state["opening_desk_funds"] = raw["opening_desk_funds"]
 	if raw.has("opening_chapter"):
@@ -79,7 +79,7 @@ static func normalize_state(raw: Dictionary) -> Dictionary:
 		state["opening_funds_seeded"] = raw["opening_funds_seeded"]
 	if raw.has("curriculum"):
 		state["curriculum"] = raw["curriculum"]
-	# 开局桌面操作结果文案（招募/生殖成败原因），不可被 normalize 抹掉。
+	# Opening-desk action result text (recruit/reproduce success or failure reasons); must survive normalize.
 	if raw.has("desk_result"):
 		state["desk_result"] = str(raw.get("desk_result", ""))
 	if raw.has("last_recruited_id"):

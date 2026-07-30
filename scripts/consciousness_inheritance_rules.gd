@@ -39,15 +39,15 @@ static func evaluate_copy(
 	}
 	var reasons: Array[String] = []
 	if donor_id.is_empty() or recipient_id.is_empty():
-		reasons.append("缺少供体或受体")
+		reasons.append("Missing donor or recipient")
 		result["reasons"] = reasons
 		return result
 	if donor_id == recipient_id:
-		reasons.append("供体不能复制到自身")
+		reasons.append("Donor cannot copy into self")
 		result["reasons"] = reasons
 		return result
 	if not members.has(donor_id) or not members.has(recipient_id):
-		reasons.append("供体或受体不存在")
+		reasons.append("Donor or recipient does not exist")
 		result["reasons"] = reasons
 		return result
 	var donor := members[donor_id] as Dictionary
@@ -55,11 +55,11 @@ static func evaluate_copy(
 	var donor_gene := FitnessGameRules.normalize_strategy_gene(donor.get("strategy_gene", {}))
 	var recipient_gene := FitnessGameRules.normalize_strategy_gene(recipient.get("strategy_gene", {}))
 	if not bool(donor.get("alive", true)):
-		reasons.append("供体已经死亡")
+		reasons.append("Donor is dead")
 	if not bool(recipient.get("alive", true)):
-		reasons.append("受体已经死亡")
+		reasons.append("Recipient is dead")
 	if str(recipient.get("controller_faction_id", recipient_id)) == str(donor.get("controller_faction_id", donor_id)):
-		reasons.append("受体已经由同一意识阵营控制")
+		reasons.append("Recipient already controlled by the same consciousness faction")
 
 	var direct_relationship := maxf(0.0, float(matrix_getter.call(relationship_matrix, donor_id, recipient_id)))
 	var vector_overlap := relationship_vector_overlap(donor_id, recipient_id, members, relationship_matrix, matrix_getter)
@@ -78,15 +78,15 @@ static func evaluate_copy(
 
 	var protection_threshold := MIN_PROTECTION * clampf(float(recipient_gene["risk_tolerance"]), 0.8, 1.25)
 	if recipient_gene_protection < protection_threshold:
-		reasons.append("受体基因股份保护率不足")
+		reasons.append("Recipient gene-share protection rate too low")
 	if donor_score < MIN_DONOR_SCORE:
-		reasons.append("供体复制收益不足")
+		reasons.append("Donor copy payoff insufficient")
 	if recipient_score < MIN_RECIPIENT_SCORE:
-		reasons.append("受体/受体亲属预期收益不足，因此拒绝")
+		reasons.append("Recipient/kin expected payoff too low; refused")
 	if available_action_points < ACTION_COST:
-		reasons.append("行动点不足")
+		reasons.append("Not enough action points")
 	if available_energy < ENERGY_COST:
-		reasons.append("资源不足")
+		reasons.append("Not enough resources")
 
 	result["direct_relationship"] = direct_relationship
 	result["vector_overlap"] = vector_overlap

@@ -58,13 +58,13 @@ func _bar_color(value: float) -> Color:
 
 
 func _risk_color() -> Color:
-	if risk_text.begins_with("安全"):
+	if risk_text.begins_with("Safe"):
 		return Color(0.28, 0.82, 0.46, 0.96)
-	if risk_text.begins_with("注意"):
+	if risk_text.begins_with("Caution"):
 		return Color(0.85, 0.75, 0.24, 0.96)
-	if risk_text.begins_with("危险"):
+	if risk_text.begins_with("Danger"):
 		return Color(0.96, 0.50, 0.14, 0.98)
-	if risk_text.begins_with("濒危") or risk_text == "死亡":
+	if risk_text.begins_with("Critical") or risk_text == "Dead":
 		return Color(0.92, 0.18, 0.18, 0.98)
 	return Color(0.42, 0.44, 0.50, 0.94)
 
@@ -103,7 +103,7 @@ func _draw_resource_number(y: float, value: float, height: float = 20.0) -> void
 		return
 	var left := 14.0
 	var right := size.x - 14.0
-	var text := "资源 %s" % _format_resource_value(value)
+	var text := "Resources %s" % _format_resource_value(value)
 	draw_string(font, Vector2(left + 8.0, y + height - 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, right - left - 16.0, 16, Color(1.0, 0.88, 0.48))
 
 
@@ -121,9 +121,9 @@ func _draw() -> void:
 			draw_string(font, Vector2(25.0, 57.0), action_text, HORIZONTAL_ALIGNMENT_CENTER, action_rect.size.x - 14.0, 18, Color.WHITE)
 	var metrics: Array[Dictionary] = []
 	if show_health_bar:
-		metrics.append({"value": health, "label": "健康"})
+		metrics.append({"value": health, "label": "Health"})
 	if show_fertility_bar:
-		metrics.append({"value": fertility, "label": "生育"})
+		metrics.append({"value": fertility, "label": "Fertility"})
 	var bottom := size.y - 18.0
 	for index in range(metrics.size() - 1, -1, -1):
 		var metric := metrics[index] as Dictionary
