@@ -29,23 +29,23 @@ static func evaluate(
 	}
 	var reasons: Array[String] = []
 	if origin_id.is_empty() or current_body_id.is_empty() or target_id.is_empty():
-		reasons.append("Missing consciousness origin, current body, or recipient")
+		reasons.append("缺少意识起源、当前身体或受体")
 		result["reasons"] = reasons
 		return result
 	if not members.has(origin_id) or not members.has(current_body_id) or not members.has(target_id):
-		reasons.append("Related individual does not exist")
+		reasons.append("相关个体不存在")
 		result["reasons"] = reasons
 		return result
 	if target_id == current_body_id:
-		reasons.append("Cannot transfer to current body")
+		reasons.append("不能转移到当前身体")
 		result["reasons"] = reasons
 		return result
 	var current_body := members[current_body_id] as Dictionary
 	var target := members[target_id] as Dictionary
 	if not bool(current_body.get("alive", true)):
-		reasons.append("Current body is dead")
+		reasons.append("当前身体已经死亡")
 	if not bool(target.get("alive", true)):
-		reasons.append("Recipient is dead")
+		reasons.append("受体已经死亡")
 
 	var direct_relationship := maxf(
 		0.0,
@@ -89,17 +89,17 @@ static func evaluate(
 	var recipient_gain := identity * origin_fitness - (1.0 - direct_relationship) * 0.40
 
 	if direct_relationship <= 0.0001:
-		reasons.append("Protagonist genes and recipient share no direct mix")
+		reasons.append("主角基因与受体没有直接混合")
 	if identity < MIN_IDENTITY:
-		reasons.append("Global genetic-interest identity between parties too low")
+		reasons.append("双方全局遗传利益同一性不足")
 	if origin_fitness < MIN_FITNESS:
-		reasons.append("Protagonist fitness too low")
+		reasons.append("主角适合度不足")
 	if recipient_gain < MIN_RECIPIENT_GAIN:
-		reasons.append("Recipient expected fitness gain too low; refused")
+		reasons.append("受体预期适合度收益不足，因此拒绝")
 	if action_points < ACTION_COST:
-		reasons.append("Not enough action points")
+		reasons.append("行动点不足")
 	if energy < ENERGY_COST:
-		reasons.append("Not enough energy")
+		reasons.append("能量不足")
 
 	result["direct_relationship"] = direct_relationship
 	result["vector_overlap"] = vector_overlap

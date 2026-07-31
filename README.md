@@ -1,170 +1,170 @@
 # Fitnessism
 
-A turn-based strategy prototype centered on family trees, kin selection, fitness expansion, and inbreeding crisis.
+一个以家谱、亲缘选择、适合度扩张和近交危机为核心的回合制策略原型。
 
-## Game Objectives
+## 游戏目标
 
-The current build uses a five-stage functional test quest. The hover quest panel in the family tree area on the left shows step-by-step instructions, costs, completion conditions, and expected outcomes:
+当前版本使用五阶段功能测试任务，左侧家谱区域的悬浮任务框会逐项显示操作方法、消耗、完成条件和预期结果：
 
-1. **Help an individual**: Select a living individual, click "Help Selected Individual", and confirm that health and fertility are restored.
-2. **Accept an outsider**: Click "Accept Outsider" and confirm the new individual has zero personal inbreeding and does not inherit the group's background inbreeding.
-3. **Attempt reproduction**: Select a living individual aged 16–48, choose a mate, and reproduce; observe success rate, inbreeding, and outcome.
-4. **Observe NPCs**: Run one NPC action pass and review each NPC's operation, score, rationale, and mutual mate-selection results.
-5. **Consciousness transfer**: Select a living recipient with direct kinship; meet identity, fitness, and resource requirements, then execute; confirm the original body dies and the fitness gene identity is unchanged.
+1. **帮助个体**：选中存活个体，点击“帮助选中个体”，确认其健康和生育能力恢复。
+2. **接纳外来者**：点击“接纳外来者”，确认新个体自身近交为0且不继承本群背景近交。
+3. **尝试繁殖**：选中16至48岁的存活个体、选择配偶并执行繁殖，观察成功率、近交和结果。
+4. **观察NPC**：运行一次NPC行动，查看每个NPC的操作、评分、理由及繁殖互选结果。
+5. **意识转移**：选择有直接亲缘的存活受体，满足同一性、适合度和资源条件后执行；确认原身体死亡且适合度基因身份不变。
 
-Completing each stage awards 2 action points and 18 resources, so you can test all systems in sequence.
+每完成一阶段奖励2行动点和18资源，便于连续测试全部系统。
 
-Player actions do not complete quests immediately. You must click "End Player Phase and Advance One Turn" so other individuals act, five years of aging pass, deaths resolve, and disease and environment settle before a quest is confirmed.
+玩家执行操作后不会立刻完成任务。必须点击“结束玩家阶段并推进一回合”，依次完成其他个体行动、五年年龄增长、死亡、疾病和环境结算，任务才会确认。
 
-## Getting Started
+## 开始游戏
 
-1. Each time you open the project or click "Restart", the initial three-person family tree is restored.
-2. Right-click an individual and choose "Set as Protagonist".
-3. Click "Start Game" on the right to lock the initial fitness baseline.
-4. Left-click a living adult to set them as the current reproduction or help target.
-5. Choose a mate on the right, adjust life investment, and execute actions.
+1. 每次进入项目或点击“重新开始”都会恢复三人初始家谱。
+2. 右键一个个体，选择“选为主角”。
+3. 点击右侧“开始游戏”，此时锁定初始适合度基线。
+4. 单击一名存活的成年个体，将其作为当前繁殖或帮助对象。
+5. 在右侧选择配偶，调整生命投入并执行行动。
 
-You can also click "Auto-Demo All Features" on the right. It resets the current session and automatically:
+也可以点击右侧“自动演示全部功能”。它会重置当前局并自动完成：
 
-1. Selects an initial child as the protagonist.
-2. Helps a relative and advances 5 years.
-3. Plays each NPC autonomous action in turn.
-4. Accepts an outsider and advances again.
-5. Selects the outsider and attempts reproduction.
-6. Continues advancing age, death, and environment.
-7. Finds a qualified recipient and performs consciousness transfer.
-8. Shows kin-based resource inheritance after the original body dies.
-9. Advances one turn and confirms all test quests.
-10. After quests complete, auto-advances 3 more turns to show the system does not stop just because quests are done.
+1. 选择初始子代作为主角。
+2. 帮助亲属并推进5年。
+3. 逐个播放NPC自主行动。
+4. 接纳外来者并再次推进。
+5. 选择外来者尝试繁殖。
+6. 继续推进年龄、死亡和环境。
+7. 寻找合格受体并执行意识转移。
+8. 展示原身体死亡后的亲缘资源继承。
+9. 推进一轮并确认全部测试任务。
+10. 任务完成后继续自动推进3轮，展示系统不会因任务达成而停止。
 
-The right panel shows the current demo step and offers demo speed from 0.5× to 4×. At 2× and above, temporary text boxes beside NPC actions are hidden, keeping only borders and event log entries. To ensure a full walkthrough, the demo only tops up action points or resources to the minimum needed for the next operation when necessary; it does not mark quests complete directly.
+右侧会显示当前演示步骤，并提供0.5至4倍的演示倍速。2倍及以上时，NPC行动旁的临时文字框会隐藏，只保留边框和事件记录。为保证完整展示，演示只会在必要时把行动点或资源补到下一项操作的最低门槛，不会直接标记任务完成。
 
-The right panel provides "Start Game", "End Game", and "Restart":
+右侧提供“开始游戏”“结束游戏”“重新开始”：
 
-- You cannot start without selecting a protagonist.
-- You cannot change the protagonist after the game has started.
-- End Game stops all actions and turn resolution.
-- Restart clears the current session and restores the initial family tree.
-- Fitness change always equals current fitness minus fitness at game start.
+- 未选择主角时不能开始。
+- 游戏开始后不能更换主角。
+- 结束游戏会停止所有行动与回合结算。
+- 重新开始会清空本局状态并恢复初始家谱。
+- 适合度变化量始终等于当前适合度减去开始游戏时的适合度。
 
-## Core Actions
+## 核心操作
 
-- **Attempt reproduction**: Costs 2 action points and 22 resources. Success rate depends on both parties' health, fertility, reproduction investment, and offspring inbreeding coefficient.
-- **Help selected individual**: Costs 1 action point and 12 resources; restores health and fertility.
-- **Accept outsider**: Costs 2 action points and resources that increase with turn number; introduces an opposite-sex individual unrelated to the existing family tree.
-- **Advance one turn**: All living individuals age; survival, disease, inbreeding crisis, and next-turn resources are resolved.
+- **尝试繁殖**：消耗 2 行动点和 22 资源。成功率由双方健康、生育能力、繁殖投入和子代近交系数决定。
+- **帮助选中个体**：消耗 1 行动点和 12 资源，恢复健康和生育能力。
+- **接纳外来者**：消耗 2 行动点和随回合增长的资源，引入与现有家谱无关的异性个体。
+- **推进一回合**：所有存活个体年龄增加，结算生存、疾病、近交危机和下一回合资源。
 
-## Turn Playback
+## 回合播放
 
-After clicking "End Player Phase and Advance One Turn", other individuals do not resolve instantly—they play out in sequence:
+点击“结束玩家阶段并推进一回合”后，其他个体不会瞬间隐藏结算，而会依次播放：
 
-1. The current actor gets a cyan outline; the target gets a purple outline.
-2. A temporary text box appears beside the actor's card showing the action, target, expected fitness delta, and main reason.
-3. The temporary text box stays for about 0.75 seconds, then the action executes and disappears when state refreshes.
-4. The right panel no longer lists each NPC action individually; only the event log keeps historical results.
-5. After all individual actions finish, five years of aging, disease, death, and environment are resolved together.
+1. 当前行动者出现青色外框，目标出现紫色外框。
+2. 行动者卡片旁出现临时文字框，显示操作、目标、预期适合度增量和主要原因。
+3. 临时文字框停留约0.75秒后执行操作，并在状态刷新时自动消失。
+4. 右侧不再逐个显示NPC操作，只在事件记录中保留历史结果。
+5. 所有个体行动结束后，统一结算五年年龄、疾病、死亡和环境。
 
-## Resources
+## 资源
 
-Resources belong to each body, not a shared population pool. Each card shows a resource bar from 0 to 100.
+资源属于每个身体，不再是全种群共用资金。每张卡片显示资源条，范围为0至100。
 
-- Care or self-preservation: 12
-- Reproduction: 22 per party
-- Accept outsider: 30
-- Consciousness transfer: 45
-- Conserve energy: immediately restores 8
+- 照料或自保：12
+- 繁殖：双方各22
+- 接纳外来者：30
+- 意识转移：45
+- 保存体力：立即恢复8
 
-Each turn, the environment typically restores about 15–24 resources per living individual. Health affects resource efficiency; the player's intelligence investment raises the current body's recovery rate. After population exceeds 8, per-capita recovery gradually declines but never below 55% of normal, so the resource system cannot fully lock up. After consciousness transfer, the player uses the recipient body's existing resources.
+每轮环境通常为每个存活个体恢复约15至24资源。健康影响资源利用效率；玩家的智力投入提高当前身体的恢复效率。人口超过8后，人均恢复逐渐下降，但最低仍保留55%，避免资源系统彻底锁死。意识转移后，玩家使用受体身体原有的资源。
 
-When an individual dies, remaining resources are inherited by kin. For each living heir:
-
-```text
-Resources received
-= Deceased's remaining resources
-× R(deceased, that heir)
-/ ΣR(deceased, all living heirs)
-```
-
-Individuals with zero kinship do not participate; if no living kin exist, resources are lost. Inheritance is strictly proportional, so heirs may temporarily exceed the normal 100 resource cap; environmental recovery does not erase this surplus. Natural death, player consciousness transfer, and NPC consciousness transfer all use the same inheritance rules.
-
-## Consciousness Transfer
-
-After selecting a candidate recipient, click "Evaluate and Attempt Transfer" on the right, or right-click the recipient and choose consciousness transfer.
-
-- Compares direct kinship between protagonist and recipient, and global kinship vector overlap toward other individuals.
-- The recipient agrees only if their expected fitness is not harmed; forced transfer is not possible.
-- Transfer costs 3 action points and 45 resources, and requires protagonist fitness of at least 2.
-- On success, the protagonist's original body dies immediately, the recipient's original consciousness ends, and only one protagonist consciousness remains.
-- The current body determines age, health, and fertility; fitness is always computed from the gene identity of the original consciousness.
-- Individuals with no direct kinship cannot undergo consciousness transfer.
-
-## NPC Autonomous Decision Demo
-
-After clicking "End Player Phase and Advance One Turn", each other living individual chooses one primary action:
-
-- **Preserve self**: Restore self when death risk or health loss is high.
-- **Care for kin**: Converts kinship-weighted fitness benefit from relatives staying alive.
-- **Attempt reproduction**: Weighs success rate, age window, and offspring inbreeding cost; executes only when both parties mutually select each other.
-- **Accept outsider**: When low-inbreeding mates are scarce and population is not full, introduces new genetic sources.
-- **Consciousness transfer**: Aging or high-death-risk individuals attempt transfer when genetic interests align enough.
-- **Conserve energy**: Take no action when expected benefit of other operations does not cover cost.
-
-NPCs use the same simple principle:
+个体死亡时，其剩余资源按亲缘关系继承。对每一名存活继承者：
 
 ```text
-Action score
-= Change in own future survival and reproduction opportunity
-+ Σ(change in other individuals' benefit × kinship coefficient with actor)
-− Opportunity cost of resources
-− Inbreeding, rearing, and population crowding costs
+所得资源
+= 死者剩余资源
+× R(死者, 该继承者)
+/ ΣR(死者, 所有存活继承者)
 ```
 
-The event log keeps NPC choices, scores, targets, and rejection reasons; live actions appear in temporary text boxes beside individuals. It is not fixed script: choices change as age, health, resources, kinship, and inbreeding shift.
+亲缘为0的个体不参与分配；没有存活亲缘时资源消失。遗产严格按比例分配，因此可能让继承者暂时超过普通的100资源恢复上限；环境恢复不会抹去这部分超额储备。自然死亡、玩家意识转移和NPC意识转移都执行同一继承规则。
 
-Each NPC performs at most one primary action per turn. To keep simulation stable, each round allows at most 2 new offspring, 1 outsider, and 1 consciousness transfer; auto-reproduction stops when living population reaches 18, and reproduction still requires mutual mate selection.
+## 意识转移
 
-Family tree editing is also constrained by action points:
+选中候选受体后，可在右侧点击“评估并尝试转移”，也可右键受体选择意识转移。
 
-- Manually create offspring: 2 action points.
-- Add or remove individuals, create parents or mates, edit kinship: 1 action point.
-- Move, rename, and view coefficients: no action point cost.
+- 同时比较主角与受体的直接亲缘、双方对其他个体的全局亲缘向量重合度。
+- 受体只有在自身预期适合度不受损时才会同意，不存在强制转移。
+- 转移消耗3行动点和45资源，并要求主角适合度至少为2。
+- 成功后主角原身体立即死亡，受体原意识终止，只保留一个主角意识。
+- 当前身体决定年龄、健康和生育能力；适合度始终按照最初意识对应的基因身份计算。
+- 无直接亲缘的个体不能进行意识转移。
 
-## Life Investment Allocation
+## NPC 自动决策演示
 
-- **Intelligence**: Increases personal resources gained from the environment next turn.
-- **Survival**: Raises individual survival rate and offsets health loss.
-- **Reproduction**: Raises reproduction success rate.
+点击“结束玩家阶段并推进一回合”后，每名其他存活个体各选择一次主要操作：
 
-The three investment values auto-normalize to 100. Each benefit uses a diminishing marginal return curve.
+- **保全自己**：自身死亡风险或健康损失较高时恢复自己。
+- **照料亲属**：按照亲缘系数折算亲属存活带来的适合度收益。
+- **尝试繁殖**：比较成功率、年龄窗口和子代近交代价；只有双方互相选择时才会执行。
+- **接纳外来者**：低近交配偶稀缺且人口未满时，引入新的遗传来源。
+- **意识转移**：衰老或高死亡风险个体在双方遗传利益足够一致时尝试转移。
+- **保存体力**：其他操作的预期收益不足以覆盖成本时不行动。
 
-## Inbreeding Crisis
+NPC使用同一个简单原则：
 
-- Offspring inbreeding coefficient equals half the parents' kinship coefficient.
-- Inbreeding lowers reproduction success, initial health, and fertility.
-- When population average inbreeding rises, population-wide health and fertility may decline.
-- Accepting outsiders enables low-inbreeding pairings but consumes current resources.
+```text
+操作评分
+= 自身未来生存与繁殖机会变化
++ Σ(其他个体的收益变化 × 与行动者的亲缘系数)
+- 资源的机会成本
+- 近交、抚养和人口拥挤成本
+```
 
-## Individual Card Visuals
+事件记录会保留NPC选择、评分、目标以及拒绝原因；实时行动则由个体旁的临时文字框表现。它不是固定剧情：年龄、健康、资源、亲缘关系和近交程度变化后，选择也会改变。
 
-- Top left: life stage and actual age.
-- Top right: "Safe, Caution, Danger, Critical" based on next-turn survival probability.
-- Bottom "Health" bar: health value, using green, yellow-green, orange, and red in order.
-- Bottom "Fertility" bar: fertility, using the same color tiers.
-- Left inbreeding stripe and border: blue for safe, yellow for mild, orange for high risk, red for severe inbreeding.
-- Deceased individuals: gray overlay, diagonal lines, and "Dead" status.
+每名NPC每回合最多执行一次主要操作。为避免模拟失控，每轮最多新增2名子代、1名外来者和1次意识转移；存活人口达到18后停止自动繁殖，繁殖还需要双方互相选择。
 
-After selecting a mate, the right panel shows reproduction opportunity, offspring inbreeding tier, projected health, and projected fitness gain, while keeping exact numbers.
+家谱结构编辑也受行动点约束：
 
-## Original Family Tree Features
+- 手动创建子代：2 行动点。
+- 新增或删除个体、创建父母或配偶、修改亲缘关系：1 行动点。
+- 移动、重命名和查看系数：不消耗行动点。
 
-Family tree editing, parent white-dot connections, offspring creation, node drag, one-click layout, kinship and inbreeding coefficient display—all remain. Arrow keys or WASD move the canvas; mouse wheel or right-side buttons zoom.
+## 生命投入分配
 
-## Script Structure
+- **智力**：增加下一回合从环境获得的个人资源。
+- **生存**：提高个体存活率并抵消健康损耗。
+- **繁殖**：提高繁殖成功率。
 
-- `scripts/family_tree_app.gd`: UI, family tree interaction, and game flow integration.
-- `scripts/fitness_game_rules.gd`: Turn rules, resource gains, survival, reproduction, and crisis calculations.
-- `scripts/npc_fitness_decision.gd`: NPC candidate actions and expected fitness scoring.
-- `scripts/consciousness_transfer_rules.gd`: Consciousness identity, recipient benefit, and transfer conditions.
-- `scripts/components/family_tree_view.gd`: Family tree connection drawing.
-- `scripts/components/population_dot_hotspot.gd`: White-dot connection interaction.
-- `scripts/population_layout_utils.gd`: Family tree layout utilities.
+三个投入值会自动归一化为 100。每项收益均采用边际递减曲线。
+
+## 近交危机
+
+- 子代近交系数等于父母亲缘系数的一半。
+- 近交会降低繁殖成功率、初始健康和生育能力。
+- 种群平均近交系数升高后，可能触发全种群健康和生育能力下降。
+- 接纳外来者可以提供低近交婚配，但会消耗当前资源。
+
+## 个体卡片视觉
+
+- 顶部左侧：年龄阶段和实际年龄。
+- 顶部右侧：根据下一回合存活概率显示“安全、注意、危险、濒危”。
+- 底部“健”条：健康值，依次使用绿色、黄绿色、橙色和红色。
+- 底部“育”条：生育能力，使用同样的颜色等级。
+- 左侧近交色带与边框：蓝色为安全，黄色为轻度，橙色为高风险，红色为严重近交。
+- 死亡个体：灰色遮罩、斜线和“死亡”状态。
+
+选择配偶后，右侧会直接显示繁殖机会、子代近交等级、预计健康与预计适合度收益，同时保留精确数字。
+
+## 原有家谱功能
+
+家谱编辑、父母白点连接、创建子代、节点拖拽、一键整理、亲缘系数和近交系数显示均继续保留。方向键或 WASD 可移动画布，鼠标滚轮或右侧按钮可缩放。
+
+## 脚本结构
+
+- `scripts/family_tree_app.gd`：界面、家谱交互和游戏流程接入。
+- `scripts/fitness_game_rules.gd`：回合规则、资源收益、生存、繁殖和危机计算。
+- `scripts/npc_fitness_decision.gd`：NPC候选操作及预期适合度评分。
+- `scripts/consciousness_transfer_rules.gd`：意识同一性、受体收益与转移条件。
+- `scripts/components/family_tree_view.gd`：家谱连线绘制。
+- `scripts/components/population_dot_hotspot.gd`：白点连接交互。
+- `scripts/population_layout_utils.gd`：家谱布局工具。

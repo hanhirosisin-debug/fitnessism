@@ -53,24 +53,24 @@ var user_adjusted_view: Dictionary = {}
 
 
 const TECH_TESTS: Dictionary = {
-	"tech_body_maintenance": {"name": "Body Maintenance", "group": "Clear / Grounded", "kind": "survival", "scenario": "Elderly and low-health individuals: watch health decline and death pacing."},
-	"tech_metabolic_scheduling": {"name": "Metabolic Scheduling", "group": "Clear / Grounded", "kind": "resource", "scenario": "Resource pressure: watch how fast resources accumulate."},
-	"tech_tissue_repair": {"name": "Tissue Repair", "group": "Clear / Grounded", "kind": "repair", "scenario": "Low-health individuals: watch treatment recovery and fewer deaths."},
-	"tech_developmental_shaping": {"name": "Developmental Shaping", "group": "Clear / Grounded", "kind": "birth", "scenario": "Newborns: watch offspring health / fertility floors at birth."},
-	"tech_resource_internalization": {"name": "Resource Internalization", "group": "Clear / Grounded", "kind": "resource", "scenario": "Resource pressure: watch resources gained each turn."},
-	"tech_environmental_adaptation": {"name": "Environmental Adaptation", "group": "Clear / Grounded", "kind": "resource", "scenario": "Outsiders and resources: watch acceptance cost and environmental income."},
-	"tech_aging_control": {"name": "Aging Control", "group": "Clear / Grounded", "kind": "survival", "scenario": "Advanced age: watch death-rate differences above age 45."},
-	"tech_embryo_craft": {"name": "Embryo Craft", "group": "Clear / Grounded", "kind": "birth", "scenario": "Reproduction: watch cost, success rate, and offspring quality."},
-	"tech_gamete_engineering": {"name": "Gamete Engineering", "group": "Clear / Grounded", "kind": "inbreeding", "scenario": "Inbreeding: watch penalties to offspring health / fertility."},
-	"tech_external_gestation": {"name": "External Gestation", "group": "Clear / Grounded", "kind": "birth", "scenario": "Late-age reproduction: watch fertile window and offspring count."},
-	"tech_neural_interface": {"name": "Neural Interface", "group": "Advanced / Integrated", "kind": "consciousness", "scenario": "Consciousness: watch copy / migration cost thresholds."},
-	"tech_genetic_direction_control": {"name": "Genetic Direction Control", "group": "Advanced / Integrated", "kind": "strategy", "scenario": "Serial births: watch whether offspring strategy variance narrows."},
-	"tech_parental_recombination": {"name": "Parental Recombination", "group": "Advanced / Integrated", "kind": "shares", "scenario": "Multiple contributors: watch ordinary vs. shareholding offspring."},
-	"tech_body_part_engineering": {"name": "Body Part Engineering", "group": "Advanced / Integrated", "kind": "repair", "scenario": "Critically injured individuals: watch treatment payoff and low-health death rate."},
-	"tech_carrier_engineering": {"name": "Carrier Engineering", "group": "Advanced / Integrated", "kind": "consciousness", "scenario": "Consciousness migration: watch migration cost and carrier availability."},
-	"tech_consciousness_copy": {"name": "Consciousness Copy", "group": "Advanced / Integrated", "kind": "consciousness", "scenario": "Consciousness copy: watch how many controlled bodies change."},
-	"tech_consciousness_migration": {"name": "Consciousness Migration", "group": "Advanced / Integrated", "kind": "consciousness", "scenario": "Consciousness migration: watch original body death and protagonist switch."},
-	"tech_lineage_maintenance": {"name": "Lineage Maintenance", "group": "Advanced / Integrated", "kind": "inbreeding", "scenario": "Inbreeding crisis: watch whether crises trigger less often."},
+	"tech_body_maintenance": {"name": "身体维持", "group": "易懂/现实", "kind": "survival", "scenario": "老年和低健康个体局面：观察健康下降、死亡节奏。"},
+	"tech_metabolic_scheduling": {"name": "代谢调度", "group": "易懂/现实", "kind": "resource", "scenario": "资源压力局面：观察资源积累速度。"},
+	"tech_tissue_repair": {"name": "组织修复", "group": "易懂/现实", "kind": "repair", "scenario": "低健康个体局面：观察治疗恢复和死亡减少。"},
+	"tech_developmental_shaping": {"name": "发育塑形", "group": "易懂/现实", "kind": "birth", "scenario": "新生儿局面：观察子代出生健康/生育下限。"},
+	"tech_resource_internalization": {"name": "资源内化", "group": "易懂/现实", "kind": "resource", "scenario": "资源压力局面：观察每轮可获得资源。"},
+	"tech_environmental_adaptation": {"name": "环境适应", "group": "易懂/现实", "kind": "resource", "scenario": "外来者与资源局面：观察接纳成本和资源收入。"},
+	"tech_aging_control": {"name": "衰老控制", "group": "易懂/现实", "kind": "survival", "scenario": "高龄局面：观察45岁以上死亡率差异。"},
+	"tech_embryo_craft": {"name": "胚胎工艺", "group": "易懂/现实", "kind": "birth", "scenario": "繁殖局面：观察繁殖成本、成功率和子代质量。"},
+	"tech_gamete_engineering": {"name": "配子工程", "group": "易懂/现实", "kind": "inbreeding", "scenario": "近交局面：观察近交对子代健康/生育的惩罚。"},
+	"tech_external_gestation": {"name": "妊娠外置", "group": "易懂/现实", "kind": "birth", "scenario": "高龄繁殖局面：观察可生育窗口和子代数量。"},
+	"tech_neural_interface": {"name": "神经接口", "group": "难懂/已接入", "kind": "consciousness", "scenario": "意识局面：观察复制/迁移成本门槛。"},
+	"tech_genetic_direction_control": {"name": "遗传方向控制", "group": "难懂/已接入", "kind": "strategy", "scenario": "连续出生局面：观察子代策略波动是否收窄。"},
+	"tech_parental_recombination": {"name": "亲本重组", "group": "难懂/已接入", "kind": "shares", "scenario": "多贡献者局面：观察普通子代和持股式子代差异。"},
+	"tech_body_part_engineering": {"name": "身体部件工程", "group": "难懂/已接入", "kind": "repair", "scenario": "重伤个体局面：观察治疗收益和低健康死亡率。"},
+	"tech_carrier_engineering": {"name": "载体工程", "group": "难懂/已接入", "kind": "consciousness", "scenario": "意识迁移局面：观察迁移成本和载体可用性。"},
+	"tech_consciousness_copy": {"name": "意识复制", "group": "难懂/已接入", "kind": "consciousness", "scenario": "意识复制局面：观察受控身体数量变化。"},
+	"tech_consciousness_migration": {"name": "意识迁移", "group": "难懂/已接入", "kind": "consciousness", "scenario": "意识迁移局面：观察原身体死亡和主角切换。"},
+	"tech_lineage_maintenance": {"name": "谱系维护", "group": "难懂/已接入", "kind": "inbreeding", "scenario": "近交危机局面：观察危机爆发是否减少。"},
 }
 
 
@@ -120,27 +120,27 @@ func _build_ui() -> void:
 	side_panel.add_child(side)
 	var top := HBoxContainer.new()
 	side.add_child(top)
-	var heading := _label("Feature Comparison", 25, Color(0.95, 0.84, 0.52))
+	var heading := _label("功能对比", 25, Color(0.95, 0.84, 0.52))
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(heading)
-	var close_btn := _button("Back", Vector2(88, 44))
+	var close_btn := _button("返回", Vector2(88, 44))
 	close_btn.pressed.connect(func() -> void: close_requested.emit())
 	top.add_child(close_btn)
-	var hint := _label("Pick a feature: left side has it on, right side off. Both sides auto-advance together.", 15, Color(0.72, 0.78, 0.88))
+	var hint := _label("选择功能后，左边局面开启该功能，右边局面关闭。两边同时自动演示。", 15, Color(0.72, 0.78, 0.88))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(hint)
-	var source_lbl := _label("Starting State", 17, Color(0.95, 0.84, 0.52))
+	var source_lbl := _label("起始局面", 17, Color(0.95, 0.84, 0.52))
 	side.add_child(source_lbl)
 	var source_buttons := HBoxContainer.new()
 	source_buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	source_buttons.add_theme_constant_override("separation", 8)
 	side.add_child(source_buttons)
-	preset_source_btn = _button("Preset State", Vector2(0, 44))
+	preset_source_btn = _button("预设局面", Vector2(0, 44))
 	preset_source_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preset_source_btn.toggle_mode = true
 	preset_source_btn.pressed.connect(_set_scenario_source.bind("preset"))
 	source_buttons.add_child(preset_source_btn)
-	snapshot_source_btn = _button("Current State", Vector2(0, 44))
+	snapshot_source_btn = _button("当前局面", Vector2(0, 44))
 	snapshot_source_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	snapshot_source_btn.toggle_mode = true
 	snapshot_source_btn.pressed.connect(_set_scenario_source.bind("snapshot"))
@@ -159,10 +159,10 @@ func _build_ui() -> void:
 	speed_slider.value_changed.connect(_on_speed_changed)
 	side.add_child(speed_slider)
 	_refresh_speed_label()
-	start_btn = _button("Start Auto Demo", Vector2(0, 50))
+	start_btn = _button("开始自动演示", Vector2(0, 50))
 	start_btn.pressed.connect(_toggle_running)
 	side.add_child(start_btn)
-	var reset_btn := _button("Regenerate State", Vector2(0, 50))
+	var reset_btn := _button("重新生成局面", Vector2(0, 50))
 	reset_btn.pressed.connect(_reset_comparison)
 	side.add_child(reset_btn)
 	var scroll := ScrollContainer.new()
@@ -193,13 +193,13 @@ func _build_ui() -> void:
 	compare.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	compare.add_theme_constant_override("separation", 12)
 	main.add_child(compare)
-	var left_col := _world_column(compare, "Left: Feature ON", Color(0.38, 0.95, 0.50))
+	var left_col := _world_column(compare, "左：开启该功能", Color(0.38, 0.95, 0.50))
 	left_board = left_col["board"] as Control
 	left_content = left_col["content"] as Control
 	left_graph = left_col["graph"] as FamilyTreeView
 	left_summary_lbl = left_col["summary"] as Label
 	left_log = left_col["log"] as RichTextLabel
-	var right_col := _world_column(compare, "Right: Feature OFF", Color(0.95, 0.65, 0.28))
+	var right_col := _world_column(compare, "右：关闭该功能", Color(0.95, 0.65, 0.28))
 	right_board = right_col["board"] as Control
 	right_content = right_col["content"] as Control
 	right_graph = right_col["graph"] as FamilyTreeView
@@ -258,13 +258,13 @@ func _world_column(parent: HBoxContainer, heading: String, accent: Color) -> Dic
 
 func _refresh_list() -> void:
 	_clear_box(list_box)
-	var grouped := {"Clear / Grounded": [], "Advanced / Integrated": []}
+	var grouped := {"易懂/现实": [], "难懂/已接入": []}
 	for tech_id in TECH_TESTS.keys():
 		var test := TECH_TESTS[tech_id] as Dictionary
-		var group := str(test.get("group", "Advanced / Integrated"))
+		var group := str(test.get("group", "难懂/已接入"))
 		if grouped.has(group):
 			(grouped[group] as Array).append(str(tech_id))
-	for group_name in ["Clear / Grounded", "Advanced / Integrated"]:
+	for group_name in ["易懂/现实", "难懂/已接入"]:
 		list_box.add_child(_label(group_name, 18, Color(0.95, 0.84, 0.52)))
 		for tech_id in grouped[group_name] as Array:
 			var test := TECH_TESTS[str(tech_id)] as Dictionary
@@ -285,7 +285,7 @@ func _toggle_running() -> void:
 	running = not running
 	step_accum = 0.0
 	if start_btn != null:
-		start_btn.text = "Pause Auto Demo" if running else "Start Auto Demo"
+		start_btn.text = "暂停自动演示" if running else "开始自动演示"
 
 
 func _set_scenario_source(next_source: String) -> void:
@@ -312,7 +312,7 @@ func _on_speed_changed(value: float) -> void:
 func _refresh_speed_label() -> void:
 	if speed_lbl == null:
 		return
-	speed_lbl.text = "Demo speed: %sx" % _fmt(demo_speed)
+	speed_lbl.text = "演示速度：%sx" % _fmt(demo_speed)
 
 
 func _reset_comparison() -> void:
@@ -321,15 +321,15 @@ func _reset_comparison() -> void:
 	user_adjusted_view.clear()
 	step_accum = 0.0
 	if start_btn != null:
-		start_btn.text = "Start Auto Demo"
+		start_btn.text = "开始自动演示"
 	var test := TECH_TESTS.get(selected_technology_id, {}) as Dictionary
-	title_lbl.text = "%s: State Comparison" % str(test.get("name", selected_technology_id))
+	title_lbl.text = "%s：局面对比" % str(test.get("name", selected_technology_id))
 	var source_text := str(test.get("scenario", ""))
 	if scenario_source == "snapshot" and _has_snapshot_members():
-		source_text = "Current main-screen state"
+		source_text = "当前主界面局面"
 	elif scenario_source == "snapshot":
-		source_text = "No usable individuals on main screen; using preset test state temporarily"
-	scenario_lbl.text = "Starting state: %s" % source_text
+		source_text = "当前主界面没有可用个体，临时使用预设测试局面"
+	scenario_lbl.text = "起始局面：%s" % source_text
 	left_state = _make_initial_state(true)
 	right_state = _make_initial_state(false)
 	_render_all()
@@ -339,9 +339,9 @@ func _step_both_with_main_logic() -> void:
 	if not main_step_callback.is_valid():
 		running = false
 		if start_btn != null:
-			start_btn.text = "Start Auto Demo"
-		_log_state(left_state, "Comparison mode has no main-screen step callback; stopped.")
-		_log_state(right_state, "Comparison mode has no main-screen step callback; stopped.")
+			start_btn.text = "开始自动演示"
+		_log_state(left_state, "对比模式没有接到主界面推进逻辑，已停止。")
+		_log_state(right_state, "对比模式没有接到主界面推进逻辑，已停止。")
 		_render_all()
 		return
 	main_step_running = true
@@ -373,37 +373,37 @@ func _make_initial_state(active: bool) -> Dictionary:
 	}
 	match kind:
 		"resource":
-			_add_member(state, "Resource Core", "M", 1, 1, 46, 0.82, 0.72, 30.0, "", "")
-			_add_member(state, "Collaborator", "F", 1, 2, 39, 0.86, 0.78, 28.0, "", "")
-			_add_member(state, "Low-Resource Offspring", "M", 2, 1, 18, 0.80, 0.70, 12.0, "i_1", "i_2")
-			_log_state(state, "Resource-pressure state generated.")
+			_add_member(state, "资源核心", "M", 1, 1, 46, 0.82, 0.72, 30.0, "", "")
+			_add_member(state, "协作者", "F", 1, 2, 39, 0.86, 0.78, 28.0, "", "")
+			_add_member(state, "低资源子代", "M", 2, 1, 18, 0.80, 0.70, 12.0, "i_1", "i_2")
+			_log_state(state, "资源压力局面生成。")
 		"birth", "strategy":
-			_add_member(state, "Father", "M", 1, 1, 32 if selected_technology_id != "tech_external_gestation" else 57, 0.90, 0.78, 70.0, "", "")
-			_add_member(state, "Mother", "F", 1, 2, 30 if selected_technology_id != "tech_external_gestation" else 54, 0.88, 0.72, 70.0, "", "")
-			_log_state(state, "Reproduction test state generated.")
+			_add_member(state, "父体", "M", 1, 1, 32 if selected_technology_id != "tech_external_gestation" else 57, 0.90, 0.78, 70.0, "", "")
+			_add_member(state, "母体", "F", 1, 2, 30 if selected_technology_id != "tech_external_gestation" else 54, 0.88, 0.72, 70.0, "", "")
+			_log_state(state, "繁殖测试局面生成。")
 		"inbreeding":
-			_add_member(state, "Shared Grandfather", "M", 1, 1, 68, 0.75, 0.55, 40.0, "", "")
-			_add_member(state, "Shared Grandmother", "F", 1, 2, 66, 0.77, 0.55, 40.0, "", "")
-			_add_member(state, "Inbred Father", "M", 2, 1, 35, 0.72, 0.65, 65.0, "i_1", "i_2")
-			_add_member(state, "Inbred Mother", "F", 2, 2, 33, 0.70, 0.63, 65.0, "i_1", "i_2")
-			_log_state(state, "Inbreeding test state generated.")
+			_add_member(state, "共同祖父", "M", 1, 1, 68, 0.75, 0.55, 40.0, "", "")
+			_add_member(state, "共同祖母", "F", 1, 2, 66, 0.77, 0.55, 40.0, "", "")
+			_add_member(state, "近亲父", "M", 2, 1, 35, 0.72, 0.65, 65.0, "i_1", "i_2")
+			_add_member(state, "近亲母", "F", 2, 2, 33, 0.70, 0.63, 65.0, "i_1", "i_2")
+			_log_state(state, "近交测试局面生成。")
 		"shares":
-			_add_member(state, "Contributor A", "M", 1, 1, 36, 0.90, 0.78, 72.0, "", "")
-			_add_member(state, "Contributor B", "F", 1, 2, 34, 0.88, 0.76, 72.0, "", "")
-			_add_member(state, "Contributor C", "M", 1, 3, 31, 0.86, 0.74, 68.0, "", "")
-			_add_member(state, "Contributor D", "F", 1, 4, 29, 0.84, 0.72, 68.0, "", "")
-			_log_state(state, "Multi-contributor state generated.")
+			_add_member(state, "贡献者甲", "M", 1, 1, 36, 0.90, 0.78, 72.0, "", "")
+			_add_member(state, "贡献者乙", "F", 1, 2, 34, 0.88, 0.76, 72.0, "", "")
+			_add_member(state, "贡献者丙", "M", 1, 3, 31, 0.86, 0.74, 68.0, "", "")
+			_add_member(state, "贡献者丁", "F", 1, 4, 29, 0.84, 0.72, 68.0, "", "")
+			_log_state(state, "多贡献者局面生成。")
 		"consciousness":
-			_add_member(state, "Original Mind Body", "M", 1, 1, 58, 0.55, 0.48, 75.0, "", "")
-			_add_member(state, "Candidate Recipient", "F", 1, 2, 24, 0.92, 0.82, 55.0, "", "")
-			_add_member(state, "Collateral Individual", "M", 1, 3, 27, 0.88, 0.78, 45.0, "", "")
+			_add_member(state, "原意识身体", "M", 1, 1, 58, 0.55, 0.48, 75.0, "", "")
+			_add_member(state, "候选受体", "F", 1, 2, 24, 0.92, 0.82, 55.0, "", "")
+			_add_member(state, "旁系个体", "M", 1, 3, 27, 0.88, 0.78, 45.0, "", "")
 			(state["members"] as Dictionary)["i_1"]["controller"] = "i_1"
-			_log_state(state, "Consciousness test state generated.")
+			_log_state(state, "意识测试局面生成。")
 		_:
-			_add_member(state, "Elderly Father", "M", 1, 1, 61, 0.52, 0.48, 42.0, "", "")
-			_add_member(state, "Elderly Mother", "F", 1, 2, 58, 0.48, 0.42, 42.0, "", "")
-			_add_member(state, "Low-Health Offspring", "M", 2, 1, 22, 0.46, 0.62, 28.0, "i_1", "i_2")
-			_log_state(state, "Survival-pressure state generated.")
+			_add_member(state, "高龄父体", "M", 1, 1, 61, 0.52, 0.48, 42.0, "", "")
+			_add_member(state, "高龄母体", "F", 1, 2, 58, 0.48, 0.42, 42.0, "", "")
+			_add_member(state, "低健康子代", "M", 2, 1, 22, 0.46, 0.62, 28.0, "i_1", "i_2")
+			_log_state(state, "生存压力局面生成。")
 	state["protagonist_id"] = "i_3" if kind == "inbreeding" else "i_1"
 	state["selected_id"] = state["protagonist_id"]
 	return state
@@ -489,7 +489,7 @@ func _make_snapshot_state(active: bool) -> Dictionary:
 			"gene_contributions": (member.get("gene_contributions", []) as Array).duplicate(true),
 		}
 		(state["members"] as Dictionary)[id] = FitnessGameRules.ensure_member_state(copied_member)
-	_log_state(state, "Copied state from current main screen.")
+	_log_state(state, "从当前主界面复制局面。")
 	return state
 
 
@@ -543,7 +543,7 @@ func _settle_turn(state: Dictionary) -> void:
 	_settle_five_years(state)
 	_distribute_turn_resource_income(state)
 	if kind == "resource":
-		_log_state(state, "Resource settlement: average resources %s." % _fmt(_average_energy(state)))
+		_log_state(state, "资源结算：平均资源 %s。" % _fmt(_average_energy(state)))
 	_run_npc_actions(state)
 	match kind:
 		"shares":
@@ -584,7 +584,7 @@ func _settle_five_years(state: Dictionary) -> void:
 			if randf() > survival_probability:
 				member["alive"] = false
 				member["health"] = 0.0
-				_log_state(state, "%s died." % str(member.get("name", id)))
+				_log_state(state, "%s 死亡。" % str(member.get("name", id)))
 				break
 			var maintenance := _comparison_health_maintenance_loss(state, own_inbreeding)
 			member["health"] = clampf(float(member.get("health", 1.0)) - maintenance - resource_shortfall * 0.055 + 35.0 * 0.0012, 0.05, 1.0)
@@ -730,14 +730,14 @@ func _comparison_choose_available_action(state: Dictionary, actor_id: String, ch
 	var action_type := str(choice.get("type", "rest"))
 	if action_type == "copy_consciousness" or action_type == "transfer":
 		if not str(state.get("kind", "")) == "consciousness":
-			return {"type": "rest", "score": 0.0, "reason": "Current comparison is not a consciousness action"}
+			return {"type": "rest", "score": 0.0, "reason": "当前对比项不是意识行动"}
 	if action_type == "recruit_outsider" and not _should_allow_outsider_action(state, actor_id):
 		var alternatives := choice.get("alternatives", []) as Array
 		for item in alternatives:
 			var alternative := item as Dictionary
 			if str(alternative.get("type", "rest")) != "recruit_outsider":
 				return alternative
-		return {"type": "rest", "score": 0.0, "reason": "No need to recruit outsiders yet"}
+		return {"type": "rest", "score": 0.0, "reason": "暂不需要引入外来者"}
 	return choice
 
 
@@ -789,7 +789,7 @@ func _apply_npc_choice(state: Dictionary, actor_id: String, choice: Dictionary, 
 			actor["energy"] = maxf(0.0, float(actor.get("energy", 0.0)) - NpcFitnessDecision.HELP_ENERGY_COST)
 			actor["health"] = clampf(float(actor.get("health", 1.0)) + 0.10, 0.0, 1.0)
 			members[actor_id] = actor
-			_log_state(state, "%s preserved themselves." % str(actor.get("name", actor_id)))
+			_log_state(state, "%s 保全自己。" % str(actor.get("name", actor_id)))
 		"help":
 			if members.has(target_id):
 				var target := members[target_id] as Dictionary
@@ -797,7 +797,7 @@ func _apply_npc_choice(state: Dictionary, actor_id: String, choice: Dictionary, 
 				target["health"] = clampf(float(target.get("health", 1.0)) + 0.08, 0.0, 1.0)
 				members[actor_id] = actor
 				members[target_id] = target
-				_log_state(state, "%s cared for %s." % [str(actor.get("name", actor_id)), str(target.get("name", target_id))])
+				_log_state(state, "%s 照料 %s。" % [str(actor.get("name", actor_id)), str(target.get("name", target_id))])
 		"reproduce":
 			if _try_reproduce_pair(state, actor_id, target_id, float(choice.get("child_inbreeding", 0.0))):
 				return
@@ -889,7 +889,7 @@ func _comparison_relationship_get(matrix: Dictionary, a_id: String, b_id: String
 func _try_reproduce(state: Dictionary) -> bool:
 	var pair := _best_reproduction_pair(state)
 	if pair.is_empty():
-		_log_state(state, "No suitable pair; waiting or accepting outsiders.")
+		_log_state(state, "没有合适配对，等待或接纳外来者。")
 		return false
 	return _try_reproduce_pair(state, str(pair[0]), str(pair[1]), -1.0)
 
@@ -903,11 +903,11 @@ func _try_reproduce_pair(state: Dictionary, a_id: String, b_id: String, forced_i
 	if not bool(a.get("alive", true)) or not bool(b.get("alive", true)):
 		return false
 	if not _can_reproduce(state, a) or not _can_reproduce(state, b):
-		_log_state(state, "Pairing failed: age or fertility requirements not met.")
+		_log_state(state, "配对未成功：年龄或生育值不满足。")
 		return false
 	var cost := _reproduction_cost(state)
 	if float(a.get("energy", 0.0)) < cost or float(b.get("energy", 0.0)) < cost:
-		_log_state(state, "Pairing failed: insufficient resources.")
+		_log_state(state, "配对未成功：资源不足。")
 		return false
 	var gen := maxi(int(a.get("generation", 1)), int(b.get("generation", 1))) + 1
 	var order := _generation_count(state, gen) + 1
@@ -924,7 +924,7 @@ func _try_reproduce_pair(state: Dictionary, a_id: String, b_id: String, forced_i
 		b["energy"] = float(b.get("energy", 0.0)) - cost
 		members[a_id] = a
 		members[b_id] = b
-		_log_state(state, "%s and %s attempted reproduction unsuccessfully (%s%% chance)." % [
+		_log_state(state, "%s 与 %s 尝试繁殖未成功（概率%s%%）。" % [
 			str(a.get("name", a_id)),
 			str(b.get("name", b_id)),
 			_fmt(probability * 100.0),
@@ -936,7 +936,7 @@ func _try_reproduce_pair(state: Dictionary, a_id: String, b_id: String, forced_i
 	members[b_id] = b
 	var birth_profile := _comparison_inherited_birth_body_profile(state, a, b, inbreeding)
 	var roles := _parent_roles(a_id, a, b_id, b)
-	var child_id := _add_member(state, "Offspring %d" % order, "M" if order % 2 == 1 else "F", gen, order, 0, float(birth_profile["health"]), float(birth_profile["fertility"]), float(birth_profile["energy"]), str(roles.get("father", "")), str(roles.get("mother", "")))
+	var child_id := _add_member(state, "子代%d" % order, "M" if order % 2 == 1 else "F", gen, order, 0, float(birth_profile["health"]), float(birth_profile["fertility"]), float(birth_profile["energy"]), str(roles.get("father", "")), str(roles.get("mother", "")))
 	var child := members[child_id] as Dictionary
 	child["x"] = (float(a.get("x", 0.0)) + float(b.get("x", 0.0))) * 0.5
 	child["y"] = maxf(float(a.get("y", 0.0)), float(b.get("y", 0.0))) + 230.0
@@ -944,7 +944,7 @@ func _try_reproduce_pair(state: Dictionary, a_id: String, b_id: String, forced_i
 	child["strategy_gene"] = birth_profile["strategy_gene"]
 	child = FitnessGameRules.ensure_member_state(child)
 	members[child_id] = child
-	_log_state(state, "Born %s: health %d%%, fertility %d%%." % [str((members[child_id] as Dictionary).get("name", child_id)), roundi(float(birth_profile["health"]) * 100.0), roundi(float(birth_profile["fertility"]) * 100.0)])
+	_log_state(state, "出生 %s：健康%d%%，生育%d%%。" % [str((members[child_id] as Dictionary).get("name", child_id)), roundi(float(birth_profile["health"]) * 100.0), roundi(float(birth_profile["fertility"]) * 100.0)])
 	return true
 
 
@@ -1023,7 +1023,7 @@ func _try_recruit_outsider_for_actor(state: Dictionary, payer_id: String, forced
 	var order := _generation_count(state, gen) + 1
 	var profile := FitnessGameRules.random_independent_body_profile()
 	var age := FitnessGameRules.random_outsider_age(int(payer.get("age", 29)))
-	var id := _add_member(state, "Outsider %d" % order, sex, gen, order, age, float(profile["health"]), float(profile["fertility"]), float(profile["energy"]), "", "")
+	var id := _add_member(state, "外来者%d" % order, sex, gen, order, age, float(profile["health"]), float(profile["fertility"]), float(profile["energy"]), "", "")
 	var outsider := members[id] as Dictionary
 	outsider["is_outsider"] = true
 	outsider["population_origin"] = "introduced"
@@ -1031,7 +1031,7 @@ func _try_recruit_outsider_for_actor(state: Dictionary, payer_id: String, forced
 	outsider["x"] = float(payer.get("x", 0.0)) + 260.0
 	outsider["y"] = float(payer.get("y", 0.0))
 	members[id] = FitnessGameRules.ensure_member_state(outsider)
-	_log_state(state, "%s accepted outsider %s." % [str(payer.get("name", payer_id)), str(outsider.get("name", id))])
+	_log_state(state, "%s 接纳外来者 %s。" % [str(payer.get("name", payer_id)), str(outsider.get("name", id))])
 	return true
 
 
@@ -1138,7 +1138,7 @@ func _comparison_inherit_strategy_gene(state: Dictionary, parent_a: Dictionary, 
 func _try_gene_share_birth(state: Dictionary) -> void:
 	var members := state["members"] as Dictionary
 	if bool(state.get("active", false)):
-		var child_id := _add_member(state, "Shareholding Offspring", "F", 2, 1, 0, 0.92, 0.86, 22.0, "", "")
+		var child_id := _add_member(state, "持股子代", "F", 2, 1, 0, 0.92, 0.86, 22.0, "", "")
 		var child := members[child_id] as Dictionary
 		child["gene_contributions"] = [
 			{"id": "i_1", "share": 0.40, "label": "40%"},
@@ -1147,16 +1147,16 @@ func _try_gene_share_birth(state: Dictionary) -> void:
 			{"id": "i_4", "share": 0.10, "label": "10%"},
 		]
 		members[child_id] = child
-		_log_state(state, "Parental Recombination active: shareholding offspring generated.")
+		_log_state(state, "亲本重组生效：生成持股式子代。")
 	else:
-		_add_member(state, "Ordinary Offspring", "F", 2, 1, 0, 0.84, 0.76, 20.0, "i_1", "i_2")
-		_log_state(state, "Parental Recombination off: only ordinary two-parent offspring possible.")
+		_add_member(state, "普通子代", "F", 2, 1, 0, 0.84, 0.76, 20.0, "i_1", "i_2")
+		_log_state(state, "未开启亲本重组：只能生成普通父母式子代。")
 
 
 func _try_consciousness_action(state: Dictionary) -> void:
 	var members := state["members"] as Dictionary
 	if not bool(state.get("active", false)):
-		_log_state(state, "Consciousness action failed: cost / interface requirements not met.")
+		_log_state(state, "意识行动失败：成本/接口条件不足。")
 		return
 	if selected_technology_id == "tech_consciousness_migration":
 		var donor := members["i_1"] as Dictionary
@@ -1164,15 +1164,15 @@ func _try_consciousness_action(state: Dictionary) -> void:
 		donor["alive"] = false
 		donor["health"] = 0.0
 		recipient["controller"] = "i_1"
-		recipient["name"] = "New Protagonist Body"
+		recipient["name"] = "新主角身体"
 		members["i_1"] = donor
 		members["i_2"] = recipient
-		_log_state(state, "Consciousness migration succeeded: original body died, new body in control.")
+		_log_state(state, "意识迁移成功：原身体死亡，新身体接管。")
 	else:
 		var target := members["i_2"] as Dictionary
 		target["controller"] = "i_1"
 		members["i_2"] = target
-		_log_state(state, "Consciousness copy succeeded: candidate recipient joins the same consciousness faction.")
+		_log_state(state, "意识复制成功：候选受体进入同一意识势力。")
 
 
 func _generation_count(state: Dictionary, generation: int) -> int:
@@ -1405,10 +1405,10 @@ func _member_card(member: Dictionary) -> PanelContainer:
 
 
 func _member_text(member: Dictionary) -> String:
-	return "%s\nAge %d | %s\nResources %s\nHealth %d%% | Fertility %d%%" % [
+	return "%s\n%d岁｜%s\n资源%s\n健康%d%%｜生育%d%%" % [
 		str(member.get("name", member.get("id", ""))),
 		int(member.get("age", 0)),
-		"Alive" if bool(member.get("alive", true)) else "Dead",
+		"存活" if bool(member.get("alive", true)) else "死亡",
 		_fmt(float(member.get("energy", 0.0))),
 		roundi(float(member.get("health", 0.0)) * 100.0),
 		roundi(float(member.get("fertility", 0.0)) * 100.0),
@@ -1429,7 +1429,7 @@ func _summary_text(state: Dictionary) -> String:
 	var child_health := _average_member_field(state, children, "health")
 	var child_fertility := _average_member_field(state, children, "fertility")
 	var fitness := float(state.get("protagonist_fitness", _state_fitness(state, protagonist_id)))
-	return "Turn %d | Alive %d/%d | Protagonist fitness %s | Protagonist age %d resources %s health %d%% | Offspring %d health %d%% fertility %d%% | Avg health %d%% | Avg resources %s\n%s" % [
+	return "回合 %d｜存活 %d/%d｜主角适合度 %s｜主角 %d岁 资源%s 健康%d%%｜子代 %d个 健康%d%% 生育%d%%｜平均健康 %d%%｜平均资源 %s\n%s" % [
 		int(state.get("turn", 0)),
 		alive,
 		(state["members"] as Dictionary).size(),
@@ -1505,15 +1505,15 @@ func _state_fitness(state: Dictionary, protagonist_id: String) -> float:
 func _key_info_text(state: Dictionary) -> String:
 	match str(state.get("kind", "")):
 		"birth", "strategy", "inbreeding", "shares":
-			return "Key: watch offspring count, offspring health / fertility, and fitness growth from kinship."
+			return "关键：看主角子代数量、子代健康/生育，以及亲缘带来的适合度增长。"
 		"resource":
-			return "Key: watch whether protagonist and offspring recover resources faster to support reproduction / treatment."
+			return "关键：看主角和子代的资源是否更快恢复，能否支撑后续繁殖/治疗。"
 		"repair", "survival":
-			return "Key: watch whether the protagonist and existing offspring lose less health and die less often."
+			return "关键：看主角身体和已有子代能否少掉健康、少死亡。"
 		"consciousness":
-			return "Key: watch whether the protagonist's consciousness can copy / migrate into younger, healthier bodies more easily."
+			return "关键：看主角意识能否更容易复制/迁移到年轻高质量身体。"
 		_:
-			return "Key: watch whether protagonist fitness and offspring state pull apart between sides."
+			return "关键：看主角适合度和主角子代状态是否拉开差距。"
 
 
 func _average_energy(state: Dictionary) -> float:
@@ -1529,7 +1529,7 @@ func _average_energy(state: Dictionary) -> float:
 
 func _log_state(state: Dictionary, message: String) -> void:
 	var entries := state.get("events", []) as Array
-	entries.append("Turn %d: %s" % [int(state.get("turn", 0)), message])
+	entries.append("第%d轮：%s" % [int(state.get("turn", 0)), message])
 	while entries.size() > 8:
 		entries.pop_front()
 	state["events"] = entries

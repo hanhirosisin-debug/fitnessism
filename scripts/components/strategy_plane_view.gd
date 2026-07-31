@@ -52,11 +52,11 @@ func _draw_axes(plot: Rect2) -> void:
 	draw_rect(plot, Color(0.42, 0.55, 0.78, 0.36), false, 2.0)
 	if font == null:
 		return
-	draw_string(font, plot.position + Vector2(4.0, -18.0), "Genetic Strategy Plane", HORIZONTAL_ALIGNMENT_LEFT, 360.0, 24, Color(0.95, 0.96, 1.0))
-	draw_string(font, Vector2(plot.position.x, plot.end.y + 34.0), "Conservative / Maintain", HORIZONTAL_ALIGNMENT_LEFT, 220.0, 20, Color(0.75, 0.82, 0.96))
-	draw_string(font, Vector2(plot.end.x - 180.0, plot.end.y + 34.0), "Expand / Reproduce", HORIZONTAL_ALIGNMENT_RIGHT, 180.0, 20, Color(0.75, 0.82, 0.96))
-	draw_string(font, plot.position + Vector2(8.0, 26.0), "Mind Continuation", HORIZONTAL_ALIGNMENT_LEFT, 200.0, 20, Color(0.75, 0.82, 0.96))
-	draw_string(font, Vector2(plot.position.x + 8.0, plot.end.y - 8.0), "Body Continuation", HORIZONTAL_ALIGNMENT_LEFT, 200.0, 20, Color(0.75, 0.82, 0.96))
+	draw_string(font, plot.position + Vector2(4.0, -18.0), "遗传策略平面", HORIZONTAL_ALIGNMENT_LEFT, 360.0, 24, Color(0.95, 0.96, 1.0))
+	draw_string(font, Vector2(plot.position.x, plot.end.y + 34.0), "保守/维持", HORIZONTAL_ALIGNMENT_LEFT, 220.0, 20, Color(0.75, 0.82, 0.96))
+	draw_string(font, Vector2(plot.end.x - 180.0, plot.end.y + 34.0), "扩张/繁殖", HORIZONTAL_ALIGNMENT_RIGHT, 180.0, 20, Color(0.75, 0.82, 0.96))
+	draw_string(font, plot.position + Vector2(8.0, 26.0), "意识延续", HORIZONTAL_ALIGNMENT_LEFT, 200.0, 20, Color(0.75, 0.82, 0.96))
+	draw_string(font, Vector2(plot.position.x + 8.0, plot.end.y - 8.0), "身体延续", HORIZONTAL_ALIGNMENT_LEFT, 200.0, 20, Color(0.75, 0.82, 0.96))
 
 
 func _draw_points(plot: Rect2) -> void:
@@ -80,7 +80,7 @@ func _draw_points(plot: Rect2) -> void:
 		draw_arc(pos, radius, 0.0, TAU, 32, Color(0.98, 0.98, 1.0, 0.86), 2.0, true)
 		if font != null:
 			var name := str(info.get("name", iid))
-			draw_string(font, pos + Vector2(14.0, -8.0), "%s | %s" % [name, archetype], HORIZONTAL_ALIGNMENT_LEFT, 260.0, 18, Color(0.94, 0.95, 1.0))
+			draw_string(font, pos + Vector2(14.0, -8.0), "%s｜%s" % [name, archetype], HORIZONTAL_ALIGNMENT_LEFT, 260.0, 18, Color(0.94, 0.95, 1.0))
 
 
 func _draw_legend(plot: Rect2) -> void:
@@ -88,10 +88,10 @@ func _draw_legend(plot: Rect2) -> void:
 	if font == null:
 		return
 	var lines := [
-		"Dot: living individual",
-		"Red ring: protagonist body",
-		"Yellow ring: current selection",
-		"Position from heritable strategy params, not real DNA",
+		"点：存活个体",
+		"红外圈：主角身体",
+		"黄外圈：当前选中",
+		"位置来自可遗传策略参数，不是真实DNA",
 	]
 	var x := plot.end.x - 390.0
 	var y := plot.position.y + 16.0
@@ -124,14 +124,14 @@ func _gene_to_position(info: Dictionary, plot: Rect2) -> Vector2:
 func _strategy_archetype(info: Dictionary) -> String:
 	var gene := FitnessGameRules.normalize_strategy_gene(info.get("strategy_gene", {}))
 	var scores := {
-		"Survivalist": float(gene["self_preservation"]) + float(gene["resource_frugality"]) * 0.7,
-		"Kin Helper": float(gene["kin_help"]),
-		"Breeder": float(gene["reproduction"]),
-		"Outreach": float(gene["outsider"]),
-		"Mind-Bound": maxf(float(gene["transfer"]), float(gene["copy"])),
-		"Risk-Taker": float(gene["risk_tolerance"]),
+		"生存型": float(gene["self_preservation"]) + float(gene["resource_frugality"]) * 0.7,
+		"亲缘互助": float(gene["kin_help"]),
+		"繁殖型": float(gene["reproduction"]),
+		"外联型": float(gene["outsider"]),
+		"意识型": maxf(float(gene["transfer"]), float(gene["copy"])),
+		"冒险型": float(gene["risk_tolerance"]),
 	}
-	var best_name := "Survivalist"
+	var best_name := "生存型"
 	var best_score := -INF
 	for key in scores.keys():
 		var score := float(scores[key])
@@ -143,15 +143,15 @@ func _strategy_archetype(info: Dictionary) -> String:
 
 func _archetype_color(archetype: String) -> Color:
 	match archetype:
-		"Kin Helper":
+		"亲缘互助":
 			return Color(0.44, 0.76, 1.0, 0.98)
-		"Breeder":
+		"繁殖型":
 			return Color(1.0, 0.50, 0.72, 0.98)
-		"Outreach":
+		"外联型":
 			return Color(0.40, 0.92, 0.68, 0.98)
-		"Mind-Bound":
+		"意识型":
 			return Color(0.74, 0.58, 1.0, 0.98)
-		"Risk-Taker":
+		"冒险型":
 			return Color(1.0, 0.72, 0.28, 0.98)
 		_:
 			return Color(0.66, 0.86, 0.42, 0.98)

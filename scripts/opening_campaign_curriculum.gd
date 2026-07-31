@@ -1,21 +1,21 @@
 class_name OpeningCampaignCurriculum
 extends RefCounted
 
-## Opening desk long campaign: a vertical slice on how the self continues.
-## Four layers: bodily survival → kin continuation → lineage/population → tech and consciousness.
-## Not a breeding tutorial. Reproduction is kin investment; research rewrites boundaries; consciousness is a riskier form of continuation.
-## The player is a specific individual, not a god. Others also act on their own fitness interests.
-## Keep practice light: 1–2 "in the moment" exercises per beat, no grinding via global cumulative counts.
-## practice_hits counts only the current exercise slot; resets when switching exercises.
-## Funds are light friction only; progress comes from seeing relationships and taking key actions.
+## 开局桌面长战役：关于「自我如何延续」的纵向切片。
+## 四层：身体生存 → 亲缘延续 → 谱系/群体 → 科技与意识。
+## 不是繁衍教程。生殖是亲缘投资；科研是改写边界；意识是更危险的延续形态。
+## 玩家是一个具体个体，不是上帝。他人也按自己的适合度利益行动。
+## 学练要轻：每拍 1～2 个「当下」练习，不用全局累计次数逼磨。
+## practice_hits 只计当前这一格练习；换练习时清零。
+## 资金只是轻摩擦；推进靠看见关系与做关键行动。
 
 const TARGET_MINUTES := 120
 const MAX_TURNS_FOR_CAMPAIGN := 60
 const PRACTICE_CELEBRATE_SEC := 1.0
 
 
-## Views unlocked by need when entering a beat (cumulative: union of current and prior beats).
-## Deliberate order: body metrics → kin → fertility → fitness → inbreeding → comparative kinship → strategy/consciousness.
+## 进入该拍时，因需要解锁的视角（累积：当前拍及之前拍的并集）。
+## 顺序刻意：身体量 → 亲缘 → 生育 → 适合度 → 近交 → 比较亲缘 → 策略/意识。
 const VIEW_NEED_BY_BEAT: Dictionary = {
 	"body_survive": ["health"],
 	"body_grow": ["health"],
@@ -29,22 +29,22 @@ const VIEW_NEED_BY_BEAT: Dictionary = {
 	"consciousness_net": ["own_consciousness", "strategy_plane"],
 }
 
-## One-line hint when a view first appears by need (desk banner / log).
+## 视角刚因需要出现时的一句提示（桌面横幅 / 日志）。
 const VIEW_NEED_REVEAL: Dictionary = {
-	"health": "The Health view appeared.",
-	"resource": "The Resources view appeared.",
-	"kinship_self": "The Kin to Me view appeared.",
-	"fertility": "The Fertility view appeared.",
-	"fitness": "The Fitness view appeared.",
-	"own_inbreeding": "The Own Inbreeding view appeared.",
-	"kinship_selected": "The Kin to Selected view appeared.",
-	"own_consciousness": "The My Consciousness view appeared.",
-	"strategy_plane": "The Strategy Plane view appeared.",
-	"all_consciousness": "The Consciousness Factions view appeared.",
+	"health": "视角「健康」出现了。",
+	"resource": "视角「资源」出现了。",
+	"kinship_self": "视角「与我亲缘」出现了。",
+	"fertility": "视角「生育」出现了。",
+	"fitness": "视角「适合」出现了。",
+	"own_inbreeding": "视角「自身近交」出现了。",
+	"kinship_selected": "视角「与选中亲缘」出现了。",
+	"own_consciousness": "视角「我的意识」出现了。",
+	"strategy_plane": "视角「策略平面」出现了。",
+	"all_consciousness": "视角「意识势力」出现了。",
 }
 
 
-## beat_id order. Each beat: one lesson line + several light exercises.
+## beat_id 顺序。每个 beat：1 句教学 + 若干轻量练习。
 const BEAT_ORDER: Array[String] = [
 	"body_survive",
 	"body_grow",
@@ -62,56 +62,56 @@ const BEATS := {
 	"body_survive": {
 		"theme": "survival",
 		"stage": -1,
-		"lesson": "The body burns resources. [Survival] runs on its own; [Work] can add a little living money. Health on the left appears when you need it.",
+		"lesson": "身体会消耗。【生存】自己来取；【工作】可补一点生活费。左侧「健康」会因需要出现。",
 		"dredge": {"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true},
 		"practices": [
-			{"id": "survive_1", "event": "survival", "need": 1, "hint": "Let [Survival] complete one cycle."},
-			{"id": "work_1", "event": "work", "need": 1, "hint": "[Work] once to add a little living money."},
-			{"id": "grow_prep", "event": "growth", "need": 1, "hint": "Drag the body into [Growth] once."},
+			{"id": "survive_1", "event": "survival", "need": 1, "hint": "让【生存】转完一轮。"},
+			{"id": "work_1", "event": "work", "need": 1, "hint": "【工作】一次，补一点生活费。"},
+			{"id": "grow_prep", "event": "growth", "need": 1, "hint": "把身体拖进【生长】一次。"},
 		],
 	},
 	"body_grow": {
 		"theme": "growth",
 		"stage": -1,
-		"lesson": "Burning alone is not enough. [Growth] keeps the body steady.",
+		"lesson": "只消耗不够。【生长】稳住身体。",
 		"dredge": {"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true},
 		"practices": [
-			{"id": "grow_1", "event": "growth", "need": 1, "hint": "Grow once more."},
-			{"id": "survive_1", "event": "survival", "need": 1, "hint": "Let [Survival] complete one cycle again."},
-			{"id": "work_1", "event": "work", "need": 1, "hint": "[Work] once more."},
+			{"id": "grow_1", "event": "growth", "need": 1, "hint": "再生长一次。"},
+			{"id": "survive_1", "event": "survival", "need": 1, "hint": "再让【生存】转完一轮。"},
+			{"id": "work_1", "event": "work", "need": 1, "hint": "再【工作】一次。"},
 		],
 	},
 	"time_flow": {
 		"theme": "survival",
 		"stage": 0,
-		"lesson": "Each time [Survival] completes a cycle, a year passes. The Resources view appears when you need it.",
+		"lesson": "【生存】每转完一轮就过一年。「资源」视角因需要出现。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 		},
 		"practices": [
-			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "Let [Survival] complete one cycle (one year passes)."},
-			{"id": "grow_1", "event": "growth", "need": 1, "hint": "Grow once to keep the body steady."},
-			{"id": "turn_2", "event": "next_turn", "need": 1, "hint": "Pass another year."},
+			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "再让【生存】转完一轮（过一年）。"},
+			{"id": "grow_1", "event": "growth", "need": 1, "hint": "生长一次，稳住身体。"},
+			{"id": "turn_2", "event": "next_turn", "need": 1, "hint": "再过一年。"},
 		],
 	},
 	"give_kin": {
 		"theme": "growth",
 		"stage": 1,
-		"lesson": "Kin join the table. Kin to Me appears when you need it. Extend your interests beyond yourself.",
+		"lesson": "近亲上桌。「与我亲缘」因需要出现。把利益伸出自己之外。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
 		},
 		"practices": [
-			{"id": "give_1", "event": "give", "need": 1, "hint": "Drag a relative into [Give] once."},
-			{"id": "grow_1", "event": "growth", "need": 1, "hint": "Grow yourself once too."},
-			{"id": "give_2", "event": "give", "need": 1, "hint": "Give once more."},
+			{"id": "give_1", "event": "give", "need": 1, "hint": "把近亲拖进【给予】一次。"},
+			{"id": "grow_1", "event": "growth", "need": 1, "hint": "自己也生长一次。"},
+			{"id": "give_2", "event": "give", "need": 1, "hint": "再给予一次。"},
 		],
 	},
 	"mate_and_breed": {
 		"theme": "reproduction",
 		"stage": 2,
-		"lesson": "Kin investment: the Fertility view appears when you need it. The other party has interests too.",
+		"lesson": "亲缘投资：「生育」视角因需要出现。对方也有利益。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -119,15 +119,15 @@ const BEATS := {
 			"outsider": true,
 		},
 		"practices": [
-			{"id": "recruit_1", "event": "outsider", "need": 1, "hint": "[Recruit Mate] once."},
-			{"id": "breed_try", "event": "reproduce_attempt", "need": 1, "hint": "Drag a mate into [Reproduce] and try once."},
-			{"id": "breed_ok", "event": "reproduce_success", "need": 1, "hint": "Leave one offspring."},
+			{"id": "recruit_1", "event": "outsider", "need": 1, "hint": "【招募对象】一次。"},
+			{"id": "breed_try", "event": "reproduce_attempt", "need": 1, "hint": "把对象拖进【生殖】试一次。"},
+			{"id": "breed_ok", "event": "reproduce_success", "need": 1, "hint": "留下一个子代。"},
 		],
 	},
 	"raise_children": {
 		"theme": "reproduction",
 		"stage": 3,
-		"lesson": "Offspring change the relationship structure. Use Kin to Me to compare with offspring.",
+		"lesson": "子代改变了关系结构。用「与我亲缘」对照子代。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -135,15 +135,15 @@ const BEATS := {
 			"outsider": true,
 		},
 		"practices": [
-			{"id": "give_1", "event": "give", "need": 1, "hint": "Give to offspring or kin once."},
-			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "Pass a year and watch how relationships shift."},
-			{"id": "grow_1", "event": "growth", "need": 1, "hint": "Grow yourself once."},
+			{"id": "give_1", "event": "give", "need": 1, "hint": "给予子代或近亲一次。"},
+			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "过一年，看关系如何变。"},
+			{"id": "grow_1", "event": "growth", "need": 1, "hint": "自己生长一次。"},
 		],
 	},
 	"fitness_research": {
 		"theme": "fitness",
 		"stage": 4,
-		"lesson": "The Fitness view appears when you need it. Drag tech cards into [Research] to rewrite the rules.",
+		"lesson": "「适合」视角因需要出现。把科技卡拖进【科研】改写规则。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -152,15 +152,15 @@ const BEATS := {
 			"outsider": true,
 		},
 		"practices": [
-			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "Drag a research idea into [Research]."},
-			{"id": "research_2", "event": "research_cycle", "need": 1, "hint": "Advance one more research cycle."},
-			{"id": "grow_1", "event": "growth", "need": 1, "hint": "Outside research, the body still needs care."},
+			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "把一个研究念头拖进【科研】。"},
+			{"id": "research_2", "event": "research_cycle", "need": 1, "hint": "再推进一个科研周期。"},
+			{"id": "grow_1", "event": "growth", "need": 1, "hint": "研究之外，身体仍要养。"},
 		],
 	},
 	"inbreeding_pressure": {
 		"theme": "fitness",
 		"stage": 5,
-		"lesson": "Isolation has a cost. Own Inbreeding appears when you need it—first, see F.",
+		"lesson": "封闭有代价。「自身近交」因需要出现——先看见 F。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -169,15 +169,15 @@ const BEATS := {
 			"outsider": true,
 		},
 		"practices": [
-			{"id": "give_1", "event": "give", "need": 1, "hint": "Give once and compare F on the card."},
-			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "Do one more research cycle."},
-			{"id": "breed_1", "event": "reproduce_attempt", "need": 1, "hint": "Try kin investment once more."},
+			{"id": "give_1", "event": "give", "need": 1, "hint": "给予一次，对照卡上的 F。"},
+			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "再做一次科研。"},
+			{"id": "breed_1", "event": "reproduce_attempt", "need": 1, "hint": "再尝试一次亲缘投资。"},
 		],
 	},
 	"new_blood": {
 		"theme": "fitness",
 		"stage": 6,
-		"lesson": "Kin to Selected appears when you need it. New blood dilutes isolation.",
+		"lesson": "「与选中亲缘」因需要出现。新血用来稀释封闭。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -185,15 +185,15 @@ const BEATS := {
 			"research_card": true, "research_slot": true, "outsider": true,
 		},
 		"practices": [
-			{"id": "outsider_1", "event": "outsider", "need": 1, "hint": "[Accept Outsider] or [Recruit Mate] once."},
-			{"id": "breed_1", "event": "reproduce_attempt", "need": 1, "hint": "Try once with someone more distant."},
-			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "Pass another year."},
+			{"id": "outsider_1", "event": "outsider", "need": 1, "hint": "【接纳外来者】或【招募对象】一次。"},
+			{"id": "breed_1", "event": "reproduce_attempt", "need": 1, "hint": "与更远的人尝试一次。"},
+			{"id": "turn_1", "event": "next_turn", "need": 1, "hint": "再过一年。"},
 		],
 	},
 	"consciousness_net": {
 		"theme": "fitness",
 		"stage": 7,
-		"lesson": "The body is not enough in the end. My Consciousness appears when you need it. Try copying and transferring.",
+		"lesson": "身体终究不够。「我的意识」因需要出现。尝试复制与迁移。",
 		"dredge": {
 			"work": true, "survival": true, "growth": true, "body": true, "funds": true, "job": true,
 			"give": true, "relative_card": true,
@@ -202,9 +202,9 @@ const BEATS := {
 			"consciousness": true,
 		},
 		"practices": [
-			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "Advance research once more."},
-			{"id": "copy_1", "event": "copy", "need": 1, "hint": "Try consciousness copy once (may be refused)."},
-			{"id": "transfer_1", "event": "transfer", "need": 1, "hint": "Try consciousness transfer once (may be refused)."},
+			{"id": "research_1", "event": "research_cycle", "need": 1, "hint": "再推进一次科研。"},
+			{"id": "copy_1", "event": "copy", "need": 1, "hint": "尝试一次意识复制（可能被拒）。"},
+			{"id": "transfer_1", "event": "transfer", "need": 1, "hint": "尝试一次意识迁移（可能被拒）。"},
 		],
 	},
 }
@@ -261,7 +261,7 @@ static func current_practice(progress: Dictionary) -> Dictionary:
 
 static func desk_line(progress: Dictionary) -> String:
 	if bool(progress.get("victory", false)):
-		return "The structure of continuation holds. The body's \"1\" can vanish; what still counts as you remains an open question."
+		return "延续结构已立住。身体的「1」可以消失；什么还算你，仍可再问。"
 	var beat := current_beat(progress)
 	var practice := current_practice(progress)
 	var lesson := str(beat.get("lesson", ""))
@@ -275,7 +275,7 @@ static func desk_line(progress: Dictionary) -> String:
 	var have := int(progress.get("practice_hits", 0))
 	var p_idx := int(progress.get("practice_index", 0)) + 1
 	var p_total := (beat.get("practices", []) as Array).size()
-	return "Practice %d/%d · %s (%d/%d)" % [p_idx, p_total, hint, mini(have, need), need]
+	return "练习 %d/%d · %s（%d/%d）" % [p_idx, p_total, hint, mini(have, need), need]
 
 
 static func lesson_for_current(progress: Dictionary) -> String:
@@ -309,7 +309,7 @@ static func dredge_flags(progress: Dictionary) -> Dictionary:
 		for key in dredge.keys():
 			if bool(dredge[key]):
 				flags[key] = true
-	# Research stays on the desk; no tech-tree screen jump.
+	# 科研只在桌面内完成，不跳科技树界面。
 	flags["call_research"] = false
 	if bool(progress.get("body_done", false)):
 		flags["call_pool"] = false
@@ -338,7 +338,7 @@ static func note_event(progress: Dictionary, event: String, amount: int = 1, con
 	else:
 		counters[event] = int(counters.get(event, 0)) + amount
 	next["counters"] = counters
-	# Current practice counts only hits for this slot, avoiding late-game grind from global totals.
+	# 当前练习只认「这一格」的命中次数，避免后期被全局累计逼磨。
 	var practice := current_practice(next)
 	if not practice.is_empty() and str(practice.get("event", "")) == event:
 		next["practice_hits"] = int(next.get("practice_hits", 0)) + amount
@@ -360,14 +360,14 @@ static func is_current_practice_met(progress: Dictionary) -> bool:
 static func practice_complete_line(progress: Dictionary) -> String:
 	var practice := current_practice(progress)
 	if practice.is_empty():
-		return "Practice complete"
-	var hint := str(practice.get("hint", "Practice"))
+		return "练习完成"
+	var hint := str(practice.get("hint", "练习"))
 	var need := int(practice.get("need", 1))
 	var have := int(progress.get("practice_hits", 0))
-	return "Done · %s (%d/%d)" % [hint, mini(have, need), need]
+	return "完成 · %s（%d/%d）" % [hint, mini(have, need), need]
 
 
-## Advance one practice slot or one beat; call after completion animation finishes.
+## 只推进一格练习 / 一拍；供完成演出结束后调用。
 static func advance_one_practice(progress: Dictionary) -> Dictionary:
 	var next := normalize_progress(progress)
 	if bool(next.get("victory", false)):
@@ -399,7 +399,7 @@ static func advance_one_practice(progress: Dictionary) -> Dictionary:
 	return next
 
 
-## Debug/skip: fill current beat practice counts, then move to next beat.
+## 调试/跳过：先把当前 beat 全部练习计数补满，再切到下一 beat。
 static func skip_to_next_beat(progress: Dictionary) -> Dictionary:
 	var before := normalize_progress(progress)
 	if bool(before.get("victory", false)):
@@ -417,7 +417,7 @@ static func skip_to_next_beat(progress: Dictionary) -> Dictionary:
 		counters[event] = maxi(int(counters.get(event, 0)), need)
 	var next := before.duplicate(true)
 	next["counters"] = counters
-	# Mark current beat practices complete in one pass and advance.
+	# 把当前拍练习一次性记满并推进。
 	while current_beat_id(next) == before_id and not bool(next.get("victory", false)):
 		var cur := current_practice(next)
 		if cur.is_empty():
@@ -467,31 +467,31 @@ static func progress_summary(progress: Dictionary) -> String:
 	var beat_idx := int(progress.get("beat_index", 0)) + 1
 	var total := BEAT_ORDER.size()
 	var theme := str(current_beat(progress).get("theme", ""))
-	return "Main line %d/%d · %s" % [mini(beat_idx, total), total, _theme_name(theme)]
+	return "主线 %d/%d · %s" % [mini(beat_idx, total), total, _theme_name(theme)]
 
 
 static func beat_title(beat_id: String) -> String:
 	match beat_id:
 		"body_survive":
-			return "Body Survival"
+			return "身体生存"
 		"body_grow":
-			return "Steady the Body"
+			return "稳住身体"
 		"time_flow":
-			return "Time Pressure"
+			return "时间压力"
 		"give_kin":
-			return "Kin Extended"
+			return "亲缘伸出"
 		"mate_and_breed":
-			return "Kin Investment"
+			return "亲缘投资"
 		"raise_children":
-			return "Offspring and Meaning"
+			return "子代与意义"
 		"fitness_research":
-			return "Rewrite the Rules"
+			return "改写规则"
 		"inbreeding_pressure":
-			return "Cost of Isolation"
+			return "封闭代价"
 		"new_blood":
-			return "New Blood and Population"
+			return "新血与群体"
 		"consciousness_net":
-			return "Consciousness Boundary"
+			return "意识边界"
 	return beat_id
 
 
@@ -509,7 +509,7 @@ static func task_list_entries() -> Array[Dictionary]:
 	return result
 
 
-## Jump to standard opening progress for a given beat: prior beats complete, current beat practice starts at 0.
+## 跳到指定拍的标准开局进度：前序拍已完成，当前拍练习从 0 开始。
 static func progress_jumped_to_beat(beat_id: String) -> Dictionary:
 	var progress := default_progress()
 	var target := BEAT_ORDER.find(beat_id)
@@ -529,7 +529,7 @@ static func progress_jumped_to_beat(beat_id: String) -> Dictionary:
 			if event.is_empty():
 				continue
 			counters[event] = maxi(int(counters.get(event, 0)), int(practice.get("need", 1)))
-	# When jumping to the breeding beat, ensure growth effort threshold is met (otherwise reproduction is blocked).
+	# 跳到繁殖拍时，保证生长努力门槛已满足（否则生殖被挡）。
 	if target >= BEAT_ORDER.find("mate_and_breed"):
 		counters["growth"] = maxi(int(counters.get("growth", 0)), 2)
 	progress["beat_index"] = target
@@ -546,19 +546,19 @@ static func progress_jumped_to_beat(beat_id: String) -> Dictionary:
 static func _theme_name(theme: String) -> String:
 	match theme:
 		"survival":
-			return "Body"
+			return "身体"
 		"growth":
-			return "Kin"
+			return "亲缘"
 		"reproduction":
-			return "Lineage"
+			return "谱系"
 		"fitness":
-			return "Boundary"
+			return "边界"
 		"tech":
-			return "Consciousness"
+			return "意识"
 	return theme
 
 
-## Views unlocked by need at current progress (includes current beat; after campaign victory, all needed views are treated as open).
+## 当前进度下，因「需要」已解锁的视角（含当前拍；战役胜利后视为全部需要视角已开）。
 static func views_unlocked_by_need(progress: Dictionary) -> Dictionary:
 	var flags: Dictionary = {}
 	var next := normalize_progress(progress)
@@ -578,10 +578,10 @@ static func view_unlocked_by_need(mode: String, progress: Dictionary) -> bool:
 
 
 static func view_need_reveal_line(mode: String) -> String:
-	return str(VIEW_NEED_REVEAL.get(mode, "The %s view appeared as needed." % mode))
+	return str(VIEW_NEED_REVEAL.get(mode, "视角「%s」因需要出现了。" % mode))
 
 
-## Newly needed views for this beat relative to the prior beat (for banner hints).
+## 本拍相对上一拍新出现的需要视角（用于横幅提示）。
 static func newly_needed_views(progress: Dictionary) -> Array[String]:
 	var next := normalize_progress(progress)
 	var beat_idx := clampi(int(next.get("beat_index", 0)), 0, BEAT_ORDER.size() - 1)

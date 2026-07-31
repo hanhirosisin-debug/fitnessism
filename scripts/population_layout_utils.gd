@@ -54,9 +54,9 @@ static func population_member_code(generation: int, order: int, roman_labeler: C
 static func population_is_legacy_generated_name(name_text: String) -> bool:
 	if name_text.is_empty():
 		return false
-	if name_text == "New Individual" or name_text == "Player Individual" or name_text == "Child A" or name_text == "Father A" or name_text == "Mother B":
+	if name_text == "新个体" or name_text == "玩家个体" or name_text == "子代甲" or name_text == "父代甲" or name_text == "母代乙":
 		return true
-	if name_text.ends_with("-Father") or name_text.ends_with("-Mother"):
+	if name_text.ends_with("-父") or name_text.ends_with("-母"):
 		return true
 	return false
 
